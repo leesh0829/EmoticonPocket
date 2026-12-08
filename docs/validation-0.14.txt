@@ -15,5 +15,13 @@ Features: public GitHub latest stable release/update.json check; integer version
 Tests: malformed/untrusted manifest and URLs, release filtering/asset matching, timeouts/rate-limit errors, file hashes/signers, no automatic download, persistent/recreated downloads, success/install URI/read grant, wrong-signer blocking, permission grant/denial/cancel loops, file tampering during permission settings, newer/current/offline banner/cache/closed lifecycle. Existing keyboard/theme/clipboard/image tests retained. Target SDK35; installer tests run on JVM AndroidSDK28 and34. Focused review found naming typo, corrected; no other blocking findings.
 
 Public source audit: no excluded product/service terms, no keys/credentials/build outputs/APK binaries tracked. Existing signing key stored only in encrypted GitHub Actions secrets. Public repository https://github.com/leesh0829/EmoticonPocket.
-GitHub workflow publication and live update metadata verification follow below after completion.
+Public release: https://github.com/leesh0829/EmoticonPocket/releases/tag/v0.14
+GitHub Actions: https://github.com/leesh0829/EmoticonPocket/actions/runs/48010034071 — completed/success.
+Initial SDK setup failed because sdkmanager was absent from PATH; workflow now uses the runner-installed absolute SDK manager path. Local SDK package invocation and the complete remote workflow succeeded after correction.
+Published metadata fetched without authentication: https://github.com/leesh0829/EmoticonPocket/releases/download/v0.14/update.json
+Published APK fetched without authentication; versionCode14/versionName0.14/app.conpocket confirmed from the actual archive.
+Published APK SHA-256:ce5445ede41b2dde6a0fd230f4368f2b3da70ce06a210406e135a251caa75f2c
+Published APK size:334890bytes
+Published APK size/hash match update.json, checksums.txt and release asset metadata. APK signature verifies and certificate matches previous0.13/local0.14.
+Public release contains exactly the signed APK, update.json and checksums.txt. Stable release is discoverable through the repository latest-release API.
 No physical Galaxy installation performed; final Android confirmation remains user-controlled.

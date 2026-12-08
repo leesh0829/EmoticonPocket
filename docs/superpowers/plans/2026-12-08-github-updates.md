@@ -9,4 +9,4 @@ Spec: docs/superpowers/specs/2026-12-08-github-updates-design.md
 - [x] Release build signing, packaging script/tests and pinned GitHub Actions tag workflow.
 - [x] Generalize Korean/English product descriptions and source terms; exclude local/private/build artifacts.
 - [x] Full local tests/build and focused review; verify release APK same signer as prior version.
-- [ ] Push clean initial source/tag; wait for signed public release and verify live metadata/downloads.
+- [x] Push clean initial source/tag; wait for signed public release and verify live metadata/downloads.
