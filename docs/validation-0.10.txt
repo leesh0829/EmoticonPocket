@@ -1,0 +1,14 @@
+Validated: 2026-12-08T12:14:55+09:00
+WSL native: ./gradlew :app:testDebugUnitTest :app:assembleDebug
+BUILD SUCCESSFUL in 52s
+{"tests": 211, "failures": 0, "errors": 0, "skipped": 0}
+Artifact: dist/ConPocket-0.10.apk
+Version: 0.10-spike (10)
+Size: 641000 bytes
+SHA-256: e239b0fd0528f87a66b31360a111c6ef87250f5de17926f06d5693dbf5070b37
+
+Changes: Requested toolbar order and visibility switches; independently saved portrait/landscape Korean layouts (nine options); Samsung-reference Danmo rows; Cheonjiin/Plus/Vega/Naratgeul key algorithms; 70-130% orientation height controls; optional number row, haptic/sound/noninteractive key preview; landscape Dubeol/Danmo split with central cursor/edit tools; release-time @/.com/time/date shortcuts and validated editable patterns. Existing themes/macros/stickers/clipboard retained.
+
+Verification: 27 pure-Java engine tests plus Android/Robolectric integration regressions. All prior tests retained. New cases cover settings persistence and live pattern validation, requested toolbar ordering and toggle geometry, split controls and local search isolation, passive key preview and long-hold cancellation, actual release-time pattern lookup, compact engine InputConnection transport, external editor clears and Enter/new-message separation. Review fixes cover compact Enter overlap, stale compact actions during shape-changing mode switches, and physical stroke deletion/continuation including pauses and selection timeout in both native editor and local search. The initial compact service test suite reproduced four missing-input failures before transport implementation. Two independent focused reviews completed; reported important issues fixed and reviewed again.
+
+No physical Galaxy/device test performed. Framework tests use Robolectric SDK28 in Linux JVM; compile/target SDK35. Development APK signed with the existing debug key.

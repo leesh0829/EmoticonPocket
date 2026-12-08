@@ -1,0 +1,5 @@
+WSL: ./gradlew :app:testDebugUnitTest :app:assembleDebug
+BUILD SUCCESSFUL
+{"tests": 37, "failures": 0, "errors": 0, "skipped": 0}
+Regression coverage: rapid 160-key overlapping typing, reversed release order, same-key overlap, ABA with one finger held, key gaps, release drift, shift/language/symbol overlap, cancellation before Enter send, disabled haptics.
+No physical Galaxy is connected; real-device typing feel is unverified.

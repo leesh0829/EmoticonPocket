@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">이모티콘포켓</string>
+    <string name="keyboard_label">한글 · 영문 · 이모티콘 키보드</string>
+</resources>

@@ -1,0 +1,11 @@
+# Keyboard types, settings and live insertion
+
+User authorizes implementation of the supplied detailed feature request and five references. Existing native Java Android app0.9, min28/target35. Preserve legacy Hangul, macros/themes/pack/clipboard data and fixes. No dependencies, network or external permissions beyond vibration permission if optional haptics needs it; default vibration/sound remain OFF.
+
+- Toolbar visible order: SMART_UP, SMART_DOWN, clipboard destination, stickers destination, LEFT, RIGHT. Hide current destination as before. In sticker/clipboard pages include a text-keyboard destination so returning to typing stays possible. Visibility switches remove cursor keys/clipboard/stickers; text navigation remains available in alternate tabs.
+- Per-orientation keyboard type: 두벌식, 단모음, 두벌식+단모음, 천지인 기본/중앙, 천지인플러스 기본/중앙, 베가 중앙, 나랏글 기본. Input engines implement actual multi-tap/vowel/stroke/tense operations, not just different captions.
+- Config: numeric row, toolbar cursor keys/clipboard/stickers; date/time patterns with live validation/preview; portrait/landscape height percentages; key vibration/sound/press popup; landscape split for 두벌식/단모음. Split center provides cursor movement and select-all/copy/cut/paste actions, preserving editor semantics and search isolation.
+- Space-adjacent punctuation long holds retain prior symbols and append .com/current-time/current-date; @ already present. Dynamic date/time evaluated only on release action, device locale Korean and device timezone. Default examples 오전/오후 hh시 mm분 ss초, yyyy년 MM월 dd일 E요일. User can edit patterns in app.
+- Height scaling must remain stable under remeasurement and honor window height once. Defaults reproduce current882px portrait and60% landscape. Removing numeric row recovers its space rather than changing remaining key positions unpredictably.
+- Optional visual key popup is a non-focusable, non-touchable bubble; never commits a character or steals a multi-touch/long-hold gesture. Long-hold alternatives/macros remain functional even if press preview is OFF.
+- Composition transport accepts engine edits atomically against a validated current composer. External editor clears invalidate pending compact cycling; end/space/arrow/language/control resets pending engine. Search uses a local engine and never writes query to chat.

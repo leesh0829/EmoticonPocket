@@ -1,0 +1,20 @@
+Validated: 2026-12-08T15:18:32+09:00
+WSL native: ./gradlew :app:testDebugUnitTest :app:assembleDebug
+BUILD SUCCESSFUL in 51s
+{"tests": 214, "failures": 0, "errors": 0, "skipped": 0}
+Artifact: dist/ConPocket-0.11.apk
+Version: 0.11-spike (11)
+Size: 328484 bytes
+SHA-256: 83e98d214d37ac5d5d4562f69e100042632afc7b57cb03e0dac7759ede0cf5d1
+
+Problem: User reports Samsung Multi Control connection makes a tapped chat/search field show no keyboard or a blank IME area. Inspection of inherited InputMethodService and AOSP Android15 confirms hardware-keyboard suppression in both onEvaluateInputViewShown and the implicit-request branch of onShowInputRequested. The prior service overrode neither method.
+Fix: Permit the software input view and accept existing explicit/implicit show requests even with an exposed hardware keyboard. Framework mShowInputRequested remains the show/hide gate; no new requestShowSelf or forced focus/startup/connect popup was added. Existing bottom-aligned gesture host/window geometry is unchanged.
+
+RED: HardwareKeyboardVisibilityTest reproduced 3 failures before implementation: explicit request rejected, implicit editor request rejected, and requested real input frame GONE after external-keyboard connection. Test fixture invokes onStartInputView before checking keyboard geometry.
+GREEN: New 3 cases and all 211 prior cases pass. Frame lifecycle exercises disconnected/connected/repeated show-hide/reconnected states, 882px portrait layout, bottom alignment and hidden-window insets at 2193px (no IME area reserved). Fresh read-only code review found no blockers.
+
+References:
+https://developer.android.com/reference/android/inputmethodservice/InputMethodService#onEvaluateInputViewShown()
+https://raw.githubusercontent.com/aosp-mirror/platform_frameworks_base/android-15.0.0_r1/core/java/android/inputmethodservice/InputMethodService.java
+
+Limits: Robolectric SDK28/JVM reproduces exposed hardware keyboard configuration and input-frame lifecycle, not Samsung Multi Control transport or device firmware. Actual Galaxy/Multi Control connected-device verification has not been performed. Build uses Linux SDK35/JDK, existing debug signing key.

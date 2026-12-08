@@ -1,0 +1,11 @@
+WSL native: ./gradlew :app:testDebugUnitTest :app:assembleDebug
+BUILD SUCCESSFUL in 32s
+{"tests": 127, "failures": 0, "errors": 0, "skipped": 0}
+Version: 0.7-spike (7)
+Artifact: dist/ConPocket-0.7.apk
+SHA-256: 9d019719cb15ce94674f5813ed752b848479a8af4d297239666d17cb1a4257e9
+Coverage: original keyboard/multitouch/Hangul/cursor/clipboard/sticker/macro regressions; 11 color roles, seed palettes, alpha/legacy migration; original icon and 7 keycap native rendering/filter/bounds; fixed-aspect drag/pinch crop and import/apply/cancel; editor draft/save/cancel/recreation; named profiles/update/activation/independent names/baseline reset; unused wallpaper cleanup preserving saved/active/shared references; printable symbol identity; portrait hotspot/control visibility.
+Preview: docs/previews/theme-editor-0.7.png rendered from the actual native Android Activity with Robolectric/Canvas; not a physical Galaxy screenshot.
+Review: symbol icon conversion, persisted reset baseline, canceled/replaced wallpaper retention were corrected and covered. Editor metadata restoration clears stale edited-role state.
+No physical Galaxy connected; physical typing feel, IME window behavior and messenger attachment remain unverified.
+Test classes: {"app.conpocket.AndroidKeyboardTest": 7, "app.conpocket.ClipboardPinningTest": 18, "app.conpocket.CursorNavigatorTest": 4, "app.conpocket.HangulComposerTest": 11, "app.conpocket.KeyboardFeatureTest": 7, "app.conpocket.PackManagementTest": 2, "app.conpocket.PopupSelectionTest": 5, "app.conpocket.SmartCursorTest": 11, "app.conpocket.StickerBrowserTest": 6, "app.conpocket.StickerPackStoreTest": 6, "app.conpocket.ThemeEditorRenderTest": 1, "app.conpocket.ThemeEditorTest": 11, "app.conpocket.ThemeStoreTest": 12, "app.conpocket.TypingTouchTest": 11, "app.conpocket.VectorStyleTest": 8, "app.conpocket.WallpaperCropTest": 7}

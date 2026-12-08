@@ -1,0 +1,9 @@
+WSL native: ./gradlew :app:testDebugUnitTest :app:assembleDebug
+BUILD SUCCESSFUL in 40s
+{"tests": 157, "failures": 0, "errors": 0, "skipped": 0}
+Artifact: dist/ConPocket-0.9.apk
+Version:0.9-spike(9)
+SHA-256:994e26d252952f380638ab74843426960a851830fc16aa9ae2042e842cb056c6
+Changes: remove previous-keyboard and hide controls from IME toolbar; explicit four-direction original chevron vectors preserving cursor functions; omit active text/sticker/clipboard destination with shared two-tab navigation; clipboard can navigate directly to stickers and abandons unconfirmed pin selection. Theme preview matches simplified typing toolbar.
+Regression: toolbar tab visibility, other destinations reachable, removed controls absent, cursor callbacks, vector rendering, portrait/landscape geometry, prior input/sticker/theme/clipboard tests. New navigation test observed RED before implementation.
+No physical Galaxy connected; native Android view/Canvas verification uses Robolectric SDK28.

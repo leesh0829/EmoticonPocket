@@ -1,0 +1,19 @@
+Validated locally: 2026-12-08T16:16:49+09:00
+WSL native: signing environment + bash scripts/verify.sh
+Python release packaging:2 tests passed.
+Android:258 tests,0 failures/errors/skipped. BUILD SUCCESSFUL in1m28s.
+Build targets: testDebugUnitTest,assembleDebug,assembleRelease plus release lint vital.
+Local signed artifact: dist/release/EmoticonPocket-0.14.apk
+VersionCode14 / VersionName0.14 / app.conpocket
+Local APK SHA-256:210f01f33c0eb8d7548d1a8efde6d784cb7081757775725a27fdbf360d8fb16d
+Local APK size:334818bytes
+Certificate SHA-256:fd1bf7498130e7c2f02282ef4bf1918aa9a072e45d89537cc1fe9fe412e9a486
+Same certificate verified on previous0.13 APK and new signed release APK.
+
+Features: public GitHub latest stable release/update.json check; integer versionCode comparison; app-open cached recommendation and manual update page; persistent DownloadManager download, SHA-256/size/package/version/certificate checks; foreground Android installer handoff; one-time unknown-source permission return flow without installer/settings loops. APK is reverified after leaving activity; generation guards reject stale verifier callbacks. Update networking is outside the input-method service.
+
+Tests: malformed/untrusted manifest and URLs, release filtering/asset matching, timeouts/rate-limit errors, file hashes/signers, no automatic download, persistent/recreated downloads, success/install URI/read grant, wrong-signer blocking, permission grant/denial/cancel loops, file tampering during permission settings, newer/current/offline banner/cache/closed lifecycle. Existing keyboard/theme/clipboard/image tests retained. Target SDK35; installer tests run on JVM AndroidSDK28 and34. Focused review found naming typo, corrected; no other blocking findings.
+
+Public source audit: no excluded product/service terms, no keys/credentials/build outputs/APK binaries tracked. Existing signing key stored only in encrypted GitHub Actions secrets. Public repository https://github.com/leesh0829/EmoticonPocket.
+GitHub workflow publication and live update metadata verification follow below after completion.
+No physical Galaxy installation performed; final Android confirmation remains user-controlled.

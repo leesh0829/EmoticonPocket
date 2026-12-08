@@ -1,0 +1,11 @@
+WSL validation 2026-12-07
+Command: ./gradlew :app:testDebugUnitTest :app:assembleDebug
+Result: BUILD SUCCESSFUL
+Tests: {"tests": 26, "failures": 0, "errors": 0, "skipped": 0}
+APK: dist/ConPocket-0.3.apk
+Version: 0.3-spike (code 3)
+Reference PNGs reviewed: 19
+Independent review: completed; gesture-consumption, Android 9-14 event bounds, clipboard per-item failures, UI-thread blocking, read-error recovery and RTL grid ordering addressed.
+Android framework tests: Robolectric JVM at API 28, no emulator.
+Not verified: physical Galaxy touch gestures, app resize/touch passthrough, messenger image submission.
+SMS OTP reception is not included; feasibility explained using Google SMS User Consent/Retriever documentation.

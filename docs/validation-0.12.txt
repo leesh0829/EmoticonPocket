@@ -1,0 +1,18 @@
+Validated: 2026-12-08T15:31:25+09:00
+WSL native: ./gradlew :app:testDebugUnitTest :app:assembleDebug
+BUILD SUCCESSFUL in 51s
+{"tests": 219, "failures": 0, "errors": 0, "skipped": 0}
+Artifact: dist/ConPocket-0.12.apk
+Version: 0.12-spike (12)
+Size: 344120 bytes
+SHA-256: b63ae0c4518617377437c1aec33313cc3a28d6179cfa2568cd3fd3bce7cd2bd2
+
+Changes: Punctuation symbol rows preserve their six-column arrangement; .com/current-time/current-date each span two columns on one footer row. Complete one-line labels fit their cells including configured font scale. PopupSelection is the shared span layout for drawing, hover, final UP and source fallback. Enter macro and numeric macro grids retain their existing cell sizes. The smile shortcut is an original vector icon and opens the keyboard's Unicode emoji palette instead of inserting a smile glyph.
+
+Palette: Recent, faces, people, animals/nature, food, activities, travel, objects, symbols, flags. Grid scrolls. Complete strings are inserted through the existing text insertion path, including surrogate pairs/variation selectors/ZWJ sequences. Up to40 recent items persist in app-private preferences. Keyboard return/Back closes the palette; IME finish resets auxiliary views. Sticker search retains its local target so emoji input never leaks to chat. No new dependencies or downloaded artwork.
+
+Verification: Native Android view/Canvas tests reproduce label ellipsis before the fix and verify no ellipsis/full measured text width after it; .com/time/date share a footer row. Wide-cell tests cover both halves of each shortcut, final UP versus prior hover and trailing empty cells. Real hold/release tests with screen-relative raw coordinates exercise smile opening, cancelling, category selection, complete Unicode insertion, recent items, return geometry and local search isolation. Existing release-time clock/pattern, macros, typing, hardware keyboard, landscape, clipboard/sticker/theme tests remain green. Fresh read-only review found no blocking issues. Rendered popup and palette were visually inspected.
+
+Previews (Robolectric, default theme): docs/previews/popup-0.12.png; docs/previews/emoji-0.12.png.
+Limits: No physical Galaxy/Multi Control test. Device font supplies emoji artwork and glyph coverage. Existing editor backspace removes code points; complex multi-code-point sequences can require multiple deletions.
+Context7 Android Reference consulted for TextView/TextPaint fitting (current docs served; SDK35 entry unavailable); only longstanding Android framework APIs added.

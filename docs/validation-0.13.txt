@@ -1,0 +1,18 @@
+Validated: 2026-12-08T15:46:27+09:00
+WSL native: ./gradlew :app:testDebugUnitTest :app:assembleDebug
+BUILD SUCCESSFUL in 58s
+{"tests": 226, "failures": 0, "errors": 0, "skipped": 0}
+Artifact: dist/ConPocket-0.13.apk
+Version: 0.13-spike (13)
+Size: 345672 bytes
+SHA-256: 64e380c0016666ece6c7a6fd36bb22054f006459058aa4d62585c20d8aefc0ab
+
+User correction: physical-PC mouse/keyboard input should not automatically open the phone keyboard; use finger/mouse information when available, repeated interactions as fallback.
+Changes: Replaced0.11 always-accept override with platform default plus HardwareImeVisibility intent. API34+ editor tool callbacks indicate direct finger/stylus intent for700ms from receipt. No initialToolType authorization (it may be retained metadata). Mouse/unknown requests require3 distinct show requests within800ms gaps; callbacks within80ms are de-duplicated. Ordinary SHOW_EXPLICIT can originate from mouse and does not bypass suppression; SHOW_FORCED and the system always-show preference remain honored. Configuration restores never count toward repetition and preserve an authorized open session. New editor/end/window hide reset authorization; physical key input clears an unfinished repeat gesture. New-editor reset also updates existing input-frame visibility. No requestShowSelf loop, accessibility access, global setting write, or interception of raw events in other apps.
+
+RED: Six visibility behavior tests failed against0.12 always-accept policy. Native input-tool checks execute on real Robolectric SDK34 framework; legacy/request/frame checks use SDK28. Corrected test setup drains the settings observer before simulating a visible window (a queued settings-change callback was hiding the synthetic window during the gesture). Temporary diagnostic stack tracing removed.
+GREEN: 10 visibility cases plus216 prior non-visibility tests =226. Tests cover single mouse/unknown suppression, triple-request opening, duplicate/slow/configuration request rejection, direct tool updates, stale callbacks/initial metadata, normal phone focus, physical typing reset, system/forced display, configuration retention, new-editor frame hiding and repeated show/hide geometry/insets. Focused review and follow-up inspection found no blocking defects.
+
+Platform limits: IME receives editor tool information and show requests, not raw tap/mouse events in another app. Tool metadata can be retained by Android; receipt recency is not a verified physical-touch timestamp. Fallback counts depend on the client forwarding repeated show requests, so physical click count may differ across apps. No physical Galaxy/Multi Control device verification performed.
+References: Context7 Android Reference consulted for onUpdateEditorToolType (API34), EditorInfo initial tool metadata and existing framework lifecycle source; SDK35-specific index unavailable so current docs were served.
+https://developer.android.com/reference/android/inputmethodservice/InputMethodService#onUpdateEditorToolType(int)

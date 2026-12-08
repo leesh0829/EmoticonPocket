@@ -1,0 +1,10 @@
+WSL native: ./gradlew :app:testDebugUnitTest :app:assembleDebug
+BUILD SUCCESSFUL in 30s
+{"tests": 88, "failures": 0, "errors": 0, "skipped": 0}
+Version: 0.6-spike (6)
+Artifact: dist/ConPocket-0.6.apk
+SHA-256: 8b15076333677c63e33fb2795890be50bf9f754d6ad8dc1ee812836d5778050d
+Coverage: original Hangul/typing/multitouch/clipboard/macro/popup tests; persistent legacy/default packs, moves/deletion/representative fallback/rename URI preservation; app multi-item pack assignment; icon controls; image-only three-column filtered browser; expanded isolated Korean search and pack/image result targeting; close-search while a key is held never enters chat; native wrapped-line smart up/down, rapid navigation, Unicode/selection fallback, native false-return queued regular arrows and cursor pad.
+Review: search close/input routing race and native false-return duplicate movement reproduced as failing regressions, corrected, then verified in full suite.
+No physical Galaxy is connected; physical typing feel, IME window behavior and messenger attachment remain unverified. Custom editors that cannot expose valid current cursor snapshots cannot guarantee smart visual boundaries.
+Test classes: {"app.conpocket.AndroidKeyboardTest": 7, "app.conpocket.ClipboardPinningTest": 18, "app.conpocket.CursorNavigatorTest": 4, "app.conpocket.HangulComposerTest": 11, "app.conpocket.KeyboardFeatureTest": 7, "app.conpocket.PackManagementTest": 2, "app.conpocket.PopupSelectionTest": 5, "app.conpocket.SmartCursorTest": 11, "app.conpocket.StickerBrowserTest": 6, "app.conpocket.StickerPackStoreTest": 6, "app.conpocket.TypingTouchTest": 11}

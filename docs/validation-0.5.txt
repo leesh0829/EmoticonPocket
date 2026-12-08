@@ -1,0 +1,8 @@
+WSL: ./gradlew :app:testDebugUnitTest :app:assembleDebug
+BUILD SUCCESSFUL
+{"tests": 63, "failures": 0, "errors": 0, "skipped": 0}
+Coverage: clipboard pin confirmation, deletion protection, restart/duplicate/eviction persistence, all-pinned capacity recovery, metadata failure rollback, capture digest privacy, scrolled pin selection; Samsung reference key geometry; space cursor pad without insertion; numeric macros for all 30 slots; release-position macro insertion; punctuation choices; existing rapid multi-touch and Hangul regressions.
+Artifact: dist/ConPocket-0.5.apk
+Version: 0.5-spike (5)
+SHA-256: 2f8f924d46cc6854e3cc4eccb875c3bf40b7b85c159750eab3587a6746611138
+No physical Galaxy is connected; real-device typing feel and messenger interaction remain unverified.
