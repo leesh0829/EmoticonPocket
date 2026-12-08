@@ -1,0 +1,13 @@
+Validated locally: 2026-12-08T07:33:27.331331+00:00
+WSL native: signing environment + bash scripts/verify.sh
+Python release packaging:2 tests passed.
+Android:258 tests,0 failures/errors/skipped. BUILD SUCCESSFUL in1m4s.
+Build targets: testDebugUnitTest,assembleDebug,assembleRelease plus release lint vital.
+Display version reset from0.14 to0.1; internal versionCode increased from14 to15.
+Existing update banner, installer and verifier compare numeric versionCode, so installed0.14 can update to0.1 without uninstalling.
+Actual signed archive package/version confirmed with aapt: app.conpocket/versionCode15/versionName0.1.
+Local APK SHA-256:f3e29a70f93c6ff9facef5fc3ff5d4858b7ac23bdfb5119d1e471fa9a1c4d226
+Local APK size:334886bytes
+Certificate SHA-256:fd1bf7498130e7c2f02282ef4bf1918aa9a072e45d89537cc1fe9fe412e9a486
+Existing signing identity retained. Release workflow explicitly marks new release Latest, including this lower display version.
+No physical Galaxy installation performed.

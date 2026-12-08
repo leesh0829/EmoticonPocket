@@ -37,6 +37,8 @@
 
 업데이트 확인·다운로드는 공개 GitHub 릴리즈만 이용합니다. 입력하는 글이나 등록한 이모티콘을 업데이트 서버로 보내지 않으며 키보드 서비스에서는 업데이트 통신을 하지 않습니다.
 
+표시 버전은 `0.1`부터 다시 시작합니다. 기존 `0.14`에서 업데이트할 수 있도록 `0.1`의 내부 `versionCode`는 `15`이며, 이후에도 이 내부 번호는 계속 증가시킵니다. 업데이트 여부는 표시 버전 문자열이 아닌 내부 번호로 판단합니다.
+
 ## 개발 환경
 
 - Java 17 소스, JDK 21 빌드
@@ -55,8 +57,8 @@ Python 릴리즈 메타데이터 테스트, Android JVM 테스트, debug/release
 ## 릴리즈 만들기
 
 1. `app/build.gradle`의 `versionCode`를 증가시키고 `versionName`을 변경합니다.
-2. 해당 버전 태그를 푸시합니다. 예: 버전 `0.15`라면 `v0.15`.
-3. GitHub Actions가 테스트와 서명 빌드를 마친 뒤 APK, `update.json`, `checksums.txt`를 릴리즈에 게시합니다. Actions에서 워크플로를 수동 실행할 수도 있습니다.
+2. 해당 버전 태그를 푸시합니다. 예: 버전 `0.2`라면 `v0.2`.
+3. GitHub Actions가 테스트와 서명 빌드를 마친 뒤 APK, `update.json`, `checksums.txt`를 릴리즈에 게시하고 최신 릴리즈로 지정합니다. Actions에서 워크플로를 수동 실행할 수도 있습니다.
 
 태그와 앱 버전이 다르면 게시하지 않습니다. 릴리즈 서명에는 저장소의 암호화된 Actions secrets를 사용합니다.
 
@@ -70,7 +72,7 @@ Python 릴리즈 메타데이터 테스트, Android JVM 테스트, debug/release
 로컬 게시 파일 생성은 서명된 release 빌드 후 실행합니다.
 
 ```bash
-python3 scripts/release_assets.py --tag v0.14
+python3 scripts/release_assets.py --tag v0.1
 ```
 
 앱의 업데이트 확인에는 공개 릴리즈의 `update.json`이 필요합니다. APK를 수동 업로드한다면 이 파일과 일치하는 APK도 함께 올려야 합니다.
