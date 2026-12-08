@@ -11,3 +11,12 @@ Local APK size:334886bytes
 Certificate SHA-256:fd1bf7498130e7c2f02282ef4bf1918aa9a072e45d89537cc1fe9fe412e9a486
 Existing signing identity retained. Release workflow explicitly marks new release Latest, including this lower display version.
 No physical Galaxy installation performed.
+
+Public release: https://github.com/leesh0829/EmoticonPocket/releases/tag/v0.1
+GitHub Actions: https://github.com/leesh0829/EmoticonPocket/actions/runs/48011671685 — attempt2 completed/success. First attempt failed while Robolectric fetched API34 test dependencies (MavenArtifactFetcher/IOException); unchanged-code rerun passed.
+Latest-release API selects v0.1 despite existing v0.14. Published update.json has versionCode15/versionName0.1.
+Metadata URL: https://github.com/leesh0829/EmoticonPocket/releases/download/v0.1/update.json
+Public APK downloaded without authentication; size/hash/checksums/release asset metadata match.
+Published APK SHA-256:9f8ad587d11e39137e39ebcd39f763206e494d6dd010ace6f1af1ca9ce8ae181
+Published APK size:334886bytes
+Actual archive: app.conpocket/versionCode15/versionName0.1. Signature valid and same certificate as existing0.14.
