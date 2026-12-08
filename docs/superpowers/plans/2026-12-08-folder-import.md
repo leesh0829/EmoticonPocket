@@ -13,7 +13,7 @@
 - [x] Add end-to-end FolderImportTest with a real test documents provider and PNG/GIF fixtures. Prove missing folder button/behavior fails via `bash gradlew :app:testDebugUnitTest --tests app.conpocket.FolderImportTest`.
 - [x] Add FolderImporter.importFolder(Uri), ImportSession.start(Callable<Result>)/attach/detach and wire MainActivity's new picker (request11). Test original byte preservation, named membership/selection, mixed files, empty/denied/loading folders, remaining capacity, cancellation, rotation and existing file selection.
 - [x] Run focused tests once after the code batch, fix any failures. Review the implementation, then set0.2/code16 and update README/release notes. Run `bash scripts/verify.sh` with existing signing env once for the final batch.
-- [ ] Publish source and signed GitHub release, verify latest metadata/APK/hash/certificate. Record validation and finish with install/use link.
+- [x] Publish source and signed GitHub release, verify latest metadata/APK/hash/certificate. Record validation and finish with install/use link.
 
 Execution: in this session on feature branch, following the user's autonomous implementation/test/fix workflow. Routine implementation choices follow the spec; no user decision is pending.
 

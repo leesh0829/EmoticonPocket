@@ -10,3 +10,10 @@ APK bytes:343230
 Certificate SHA256:fd1bf7498130e7c2f02282ef4bf1918aa9a072e45d89537cc1fe9fe412e9a486; same identity as previous0.1.
 No new broad storage permission/dependency; copies use SAF tree read grant and app-internal storage. UI work retains no Activity across rotation. Existing stores/signing/updater retained.
 No physical Samsung folder-picker test performed.
+
+Public release:https://github.com/leesh0829/EmoticonPocket/releases/tag/v0.2
+GitHub Actions:https://github.com/leesh0829/EmoticonPocket/actions/runs/48020850520 completed/success.
+Public latest release v0.2; update metadata versionCode16/versionName0.2. Auth-free metadata/APK/checksums downloads verified.
+Published APK SHA256:fd4ada09f22e8e0aef883b9ef36b4b2267779a2151860b333a6ce27d8ff5fe8b
+Published APK bytes:343230
+Published APK package/version and signing certificate verified. Metadata SHA/size and release assets match.
