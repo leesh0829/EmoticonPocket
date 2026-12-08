@@ -1,0 +1,12 @@
+Validated locally: 2026-12-08T08:33:47.945810+00:00
+WSL native: signing environment + bash scripts/verify.sh
+Python packaging:2 tests passed. Android:268 tests,0 failures/errors/skipped.
+BUILD SUCCESSFUL in1m48s; debug/release APK plus release lint vital.
+Folder tests:10 passed. Initial8 tests failed before implementation; then passed. Review's failed commit and concurrent metadata order loss reproduced as2 failures, fixed and passed in complete suite.
+Coverage: actual document-tree picker/result, named pack membership/selection, PNG/GIF bytes preserved after source deletion, generic MIME extension fallback, nonimage/subdirectory skips, corrupt image partial success, empty/denied/loading folders, remaining capacity100, cancellation, rotation with blocked provider, existing file picker, rollback after failed commit, separate-store simultaneous creation.
+Package:app.conpocket versionCode16/versionName0.2.
+APK SHA256:bf70314df562aec08c8b4c1c818618b2e46cd6a4b55baae6038e08c28214043e
+APK bytes:343230
+Certificate SHA256:fd1bf7498130e7c2f02282ef4bf1918aa9a072e45d89537cc1fe9fe412e9a486; same identity as previous0.1.
+No new broad storage permission/dependency; copies use SAF tree read grant and app-internal storage. UI work retains no Activity across rotation. Existing stores/signing/updater retained.
+No physical Samsung folder-picker test performed.

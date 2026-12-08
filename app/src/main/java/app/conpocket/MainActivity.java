@@ -41,7 +41,9 @@ import java.util.concurrent.atomic.AtomicReference;
 
 public final class MainActivity extends Activity {
     private static final int PICK_IMAGES = 10;
-    private final ExecutorService imports = Executors.newSingleThreadExecutor();
+    private static final int PICK_FOLDER = 11;
+    private ImportSession imports;
+    private int shownImportGeneration;
     private final ExecutorService detailDecodes = Executors.newSingleThreadExecutor();
     private final Handler detailMain = new Handler(Looper.getMainLooper());
     private Dialog detailDialog;
@@ -55,12 +57,16 @@ public final class MainActivity extends Activity {
     private TextView count;
     private TextView status;
     private Button importButton;
+    private Button folderImportButton;
     private UpdateBanner updateBanner;
 
     @Override public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         store = new StickerStore(this);
         packs = new StickerPackStore(this);
+        Object retained = getLastNonConfigurationInstance();
+        imports = retained instanceof ImportSession session ? session : new ImportSession();
+        if (retained != null && savedInstanceState != null) shownImportGeneration = savedInstanceState.getInt("shown_import", 0);
         if (savedInstanceState != null) selectedPack = savedInstanceState.getString("selected_pack", StickerPackStore.DEFAULT);
         LinearLayout root = Ui.column(this, 20);
         root.setOnApplyWindowInsetsListener((view, insets) -> {
@@ -88,7 +94,10 @@ public final class MainActivity extends Activity {
         setup.addView(select, other);
         root.addView(setup);
 
-        importButton = Ui.button(this, "+ 이미지 · GIF 한꺼번에 등록", true, view -> pickImages());
+        folderImportButton = Ui.button(this, "폴더로 묶음 등록", true, view -> pickFolder());
+        root.addView(folderImportButton);
+        root.addView(Ui.text(this, "폴더 이름으로 묶음을 만들고 안의 이미지·GIF를 가져와요.", 12, false));
+        importButton = Ui.button(this, "+ 이미지 · GIF 한꺼번에 등록", false, view -> pickImages());
         root.addView(importButton);
         root.addView(Ui.button(this, "키보드 첨부 연습", false,
                 view -> startActivity(new Intent(this, PracticeActivity.class))));
@@ -133,7 +142,7 @@ public final class MainActivity extends Activity {
             stickerActions(sticker);
             return true;
         });
-        TextView footer = Ui.text(this, "탭해서 미리보기 · 길게 눌러 이름·묶음 관리\n키보드 상단 이모티콘 아이콘에서 첨부할 수 있어요. · v0.1 · 업데이트 확인", 11, false);
+        TextView footer = Ui.text(this, "탭해서 미리보기 · 길게 눌러 이름·묶음 관리\n키보드 상단 이모티콘 아이콘에서 첨부할 수 있어요. · v0.2 · 업데이트 확인", 11, false);
         footer.setTextColor(Ui.MUTED);
         footer.setContentDescription("앱 버전 및 업데이트 확인");
         footer.setOnClickListener(view -> startActivity(new Intent(this, AppUpdateActivity.class)));
@@ -144,12 +153,35 @@ public final class MainActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         refresh();
+        imports.attach(this::renderImport);
         if (updateBanner != null) updateBanner.check();
     }
 
     @Override protected void onSaveInstanceState(Bundle state) {
         state.putString("selected_pack", selectedPack);
+        state.putInt("shown_import", shownImportGeneration);
         super.onSaveInstanceState(state);
+    }
+
+    @Override protected void onPause() {
+        imports.detach();
+        super.onPause();
+    }
+
+    @Override public Object onRetainNonConfigurationInstance() { return imports; }
+
+    private void renderImport() {
+        importButton.setEnabled(!imports.running);
+        folderImportButton.setEnabled(!imports.running);
+        if (imports.running) status.setText(imports.progress);
+        else if (imports.result != null) {
+            status.setText(imports.result.message);
+            if (shownImportGeneration != imports.generation) {
+                shownImportGeneration = imports.generation;
+                if (imports.result.packId != null) selectedPack = imports.result.packId;
+                refresh();
+            }
+        }
     }
 
     private void addPackButton(LinearLayout row, String label, Runnable action) {
@@ -294,9 +326,21 @@ public final class MainActivity extends Activity {
         startActivityForResult(intent, PICK_IMAGES);
     }
 
+    private void pickFolder() {
+        startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), PICK_FOLDER);
+    }
+
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode != PICK_IMAGES || resultCode != RESULT_OK || data == null) return;
+        if (resultCode != RESULT_OK || data == null || imports.running) return;
+        FolderImporter importer = new FolderImporter(getApplicationContext());
+        if (requestCode == PICK_FOLDER) {
+            Uri tree = data.getData();
+            if (tree != null) imports.start("폴더의 이모티콘을 가져오고 있어요…", () -> importer.importFolder(tree));
+            return;
+        }
+        if (requestCode != PICK_IMAGES) return;
         List<Uri> uris = new ArrayList<>();
         if (data.getClipData() != null) {
             for (int i = 0; i < data.getClipData().getItemCount(); i++) {
@@ -306,28 +350,7 @@ public final class MainActivity extends Activity {
             uris.add(data.getData());
         }
         if (uris.isEmpty()) return;
-        importButton.setEnabled(false);
-        status.setText("이모티콘을 가져오고 있어요…");
-        imports.execute(() -> {
-            int success = 0;
-            String reason = "";
-            for (Uri uri : uris) {
-                try { store.importUri(uri); success++; }
-                catch (IOException | RuntimeException exception) {
-                    if (reason.isEmpty()) reason = exception.getMessage() == null
-                            ? "읽을 수 없는 이미지가 있어요." : exception.getMessage();
-                }
-            }
-            String message = success + "개 등록" + (success == uris.size() ? "했어요." :
-                    " · " + (uris.size() - success) + "개 제외\n" + reason);
-            runOnUiThread(() -> {
-                if (isDestroyed()) return;
-                importButton.setEnabled(true);
-                status.setText(message);
-                selectedPack = StickerPackStore.DEFAULT;
-                refresh();
-            });
-        });
+        imports.start("이모티콘을 가져오고 있어요…", () -> importer.importImages(uris));
     }
 
     private void preview(StickerStore.Sticker sticker) {
@@ -409,7 +432,7 @@ public final class MainActivity extends Activity {
         if (detailDialog != null) detailDialog.dismiss();
         detailDecodes.shutdownNow();
         detailMain.removeCallbacksAndMessages(null);
-        imports.shutdown();
+        if (!isChangingConfigurations()) imports.close();
         super.onDestroy();
     }
 }

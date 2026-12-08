@@ -3,6 +3,7 @@ package app.conpocket;
 import android.content.Context;
 import android.content.SharedPreferences;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -10,6 +11,7 @@ import java.util.UUID;
 /** Pack membership is metadata only: original image files and content URIs never move. */
 final class StickerPackStore {
     static final String DEFAULT = "default";
+    private static final Object MUTATIONS = new Object();
     private final SharedPreferences preferences;
 
     static final class Pack {
@@ -51,53 +53,74 @@ final class StickerPackStore {
         return exists(id) ? id : DEFAULT;
     }
 
-    synchronized String create(String title) {
-        String cleaned = title(title);
-        String id = UUID.randomUUID().toString();
-        String order = preferences.getString("order", "");
-        save(preferences.edit().putString("order", order.isEmpty() ? id : order + "\n" + id)
-                .putString("title:" + id, cleaned));
-        return id;
+    String create(String title) { return create(title, Collections.emptyList()); }
+
+    String create(String title, List<String> fileNames) {
+        synchronized (MUTATIONS) {
+            String cleaned = title(title);
+            validateFiles(fileNames);
+            String id = UUID.randomUUID().toString();
+            String order = preferences.getString("order", "");
+            SharedPreferences.Editor editor = preferences.edit()
+                    .putString("order", order.isEmpty() ? id : order + "\n" + id).putString("title:" + id, cleaned);
+            for (String fileName : fileNames) editor.putString("member:" + fileName, id);
+            if (!fileNames.isEmpty()) editor.putString("cover:" + id, fileNames.get(0));
+            save(editor);
+            return id;
+        }
     }
 
-    synchronized void rename(String id, String title) {
-        requirePack(id);
-        save(preferences.edit().putString("title:" + id, title(title)));
+    void rename(String id, String title) {
+        synchronized (MUTATIONS) {
+            requirePack(id);
+            save(preferences.edit().putString("title:" + id, title(title)));
+        }
     }
 
-    synchronized void assign(String packId, List<String> fileNames) {
-        requirePack(packId);
+    private static void validateFiles(List<String> fileNames) {
+        if (fileNames == null) throw new IllegalArgumentException("올바른 이미지 파일을 선택해 주세요.");
         for (String fileName : fileNames) {
             if (fileName == null || fileName.isEmpty() || fileName.contains("/") || fileName.contains("\\")) {
                 throw new IllegalArgumentException("올바른 이미지 파일을 선택해 주세요.");
             }
         }
-        SharedPreferences.Editor editor = preferences.edit();
-        for (String fileName : fileNames) {
-            if (DEFAULT.equals(packId)) editor.remove("member:" + fileName);
-            else editor.putString("member:" + fileName, packId);
-        }
-        save(editor);
     }
 
-    synchronized void setCover(String packId, String filename) {
-        requirePack(packId);
-        if (filename == null || filename.isEmpty() || !packId.equals(packFor(filename))) {
-            throw new IllegalArgumentException("묶음 안의 이미지를 선택해 주세요.");
+    void assign(String packId, List<String> fileNames) {
+        synchronized (MUTATIONS) {
+            requirePack(packId);
+            validateFiles(fileNames);
+            SharedPreferences.Editor editor = preferences.edit();
+            for (String fileName : fileNames) {
+                if (DEFAULT.equals(packId)) editor.remove("member:" + fileName);
+                else editor.putString("member:" + fileName, packId);
+            }
+            save(editor);
         }
-        save(preferences.edit().putString("cover:" + packId, filename));
     }
 
-    synchronized void deletePack(String id) {
-        requirePack(id);
-        if (DEFAULT.equals(id)) throw new IllegalArgumentException("기본 묶음은 삭제할 수 없어요.");
-        List<String> remaining = ids(); remaining.remove(id); remaining.remove(DEFAULT);
-        SharedPreferences.Editor editor = preferences.edit().putString("order", String.join("\n", remaining))
-                .remove("title:" + id).remove("cover:" + id);
-        for (Map.Entry<String, ?> entry : preferences.getAll().entrySet()) {
-            if (entry.getKey().startsWith("member:") && id.equals(entry.getValue())) editor.remove(entry.getKey());
+    void setCover(String packId, String filename) {
+        synchronized (MUTATIONS) {
+            requirePack(packId);
+            if (filename == null || filename.isEmpty() || !packId.equals(packFor(filename))) {
+                throw new IllegalArgumentException("묶음 안의 이미지를 선택해 주세요.");
+            }
+            save(preferences.edit().putString("cover:" + packId, filename));
         }
-        save(editor);
+    }
+
+    void deletePack(String id) {
+        synchronized (MUTATIONS) {
+            requirePack(id);
+            if (DEFAULT.equals(id)) throw new IllegalArgumentException("기본 묶음은 삭제할 수 없어요.");
+            List<String> remaining = ids(); remaining.remove(id); remaining.remove(DEFAULT);
+            SharedPreferences.Editor editor = preferences.edit().putString("order", String.join("\n", remaining))
+                    .remove("title:" + id).remove("cover:" + id);
+            for (Map.Entry<String, ?> entry : preferences.getAll().entrySet()) {
+                if (entry.getKey().startsWith("member:") && id.equals(entry.getValue())) editor.remove(entry.getKey());
+            }
+            save(editor);
+        }
     }
 
     private List<String> ids() {
@@ -117,7 +140,15 @@ final class StickerPackStore {
         if (value == null || value.trim().isEmpty()) throw new IllegalArgumentException("이름을 입력해 주세요.");
         return value.trim();
     }
-    private static void save(SharedPreferences.Editor editor) {
-        if (!editor.commit()) throw new IllegalStateException("묶음 정보를 저장하지 못했어요.");
+    private void save(SharedPreferences.Editor editor) {
+        // This private preference file contains string metadata only. A failed disk commit
+        // still changes SharedPreferences in memory, so restore the previous snapshot too.
+        Map<String, ?> before = preferences.getAll();
+        if (!editor.commit()) {
+            SharedPreferences.Editor rollback = preferences.edit().clear();
+            for (Map.Entry<String, ?> entry : before.entrySet()) rollback.putString(entry.getKey(), (String) entry.getValue());
+            rollback.commit();
+            throw new IllegalStateException("묶음 정보를 저장하지 못했어요.");
+        }
     }
 }
