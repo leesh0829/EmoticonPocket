@@ -24,6 +24,11 @@ public final class StickerKeyboard extends InputMethodService {
     private KoreanLayout.Type engineType;
     private InputConnection composingConnection;
     private int composingEnd = -1, editingDepth;
+    private int cursorHint = -1;
+    private InputConnection cursorConnection;
+    private InputConnection pendingDelete;
+    private int inputGeneration;
+    private final java.util.ArrayDeque<Runnable> deferredInput = new java.util.ArrayDeque<>();
     private boolean reanchorComposition;
     private KeyboardPanel panel;
     private boolean passwordField;
@@ -46,13 +51,7 @@ public final class StickerKeyboard extends InputMethodService {
             @Override public void input(char key, boolean korean) { type(key, korean); }
             @Override public void koreanKey(String token) { typeKoreanToken(token); }
             @Override public void backspace() { delete(); }
-            @Override public void enter() {
-                finishComposition();
-                if (!sendDefaultEditorAction(true)) {
-                    InputConnection connection = getCurrentInputConnection();
-                    if (connection != null) connection.commitText("\n", 1);
-                }
-            }
+            @Override public void enter() { enterKey(); }
             @Override public void finishComposition() { StickerKeyboard.this.finishComposition(); }
             @Override public void attach(StickerStore.Sticker sticker) { StickerKeyboard.this.attach(sticker); }
             @Override public void library() {
@@ -74,7 +73,7 @@ public final class StickerKeyboard extends InputMethodService {
                     catch (java.io.IOException exception) { notice("매크로 이미지가 삭제됐어요. 앱 설정에서 다시 지정해 주세요."); }
                 } else if (!slot.text.isEmpty()) {
                     InputConnection connection = getCurrentInputConnection();
-                    if (connection != null) connection.commitText(slot.text, 1);
+                    if (connection != null) commitLiteral(connection, slot.text);
                 }
             }
             @Override public void cursor(CursorNavigator.Direction direction) { moveCursor(direction); }
@@ -88,7 +87,7 @@ public final class StickerKeyboard extends InputMethodService {
                     catch (java.io.IOException exception) { notice("클립보드 이미지를 열 수 없어요."); }
                 } else {
                     InputConnection connection = getCurrentInputConnection();
-                    if (connection != null) connection.commitText(entry.text, 1);
+                    if (connection != null) commitLiteral(connection, entry.text);
                 }
             }
             @Override public void clipboardDelete(ClipboardStore.Entry entry) {
@@ -102,7 +101,7 @@ public final class StickerKeyboard extends InputMethodService {
             @Override public void textMacro(String text) {
                 finishComposition();
                 InputConnection connection = getCurrentInputConnection();
-                if (connection != null) connection.commitText(text, 1);
+                if (connection != null) commitLiteral(connection, text);
             }
             @Override public void settings() {
                 finishComposition();
@@ -114,6 +113,9 @@ public final class StickerKeyboard extends InputMethodService {
 
     @Override public void onStartInput(EditorInfo info, boolean restarting) {
         super.onStartInput(info, restarting);
+        cancelDeferredInput();
+        cursorConnection = getCurrentInputConnection();
+        cursorHint = info.initialSelStart == info.initialSelEnd ? info.initialSelEnd : -1;
         if (!restarting) {
             clearLocalComposition(); hardwareVisibility.reset();
             // initialToolType can be retained metadata from an old click. Wait for
@@ -208,6 +210,7 @@ public final class StickerKeyboard extends InputMethodService {
         finishComposition();
         InputConnection connection = getCurrentInputConnection();
         if (connection == null) return;
+        cursorHint = -1;
         EditorCursorNavigator.move(connection, direction);
     }
 
@@ -230,6 +233,7 @@ public final class StickerKeyboard extends InputMethodService {
     }
 
     private void type(char key, boolean korean) {
+        if (deferInput(() -> type(key, korean))) return;
         if (koreanEngine != null) koreanEngine.reset();
         InputConnection connection = getCurrentInputConnection();
         if (connection == null) return;
@@ -243,19 +247,22 @@ public final class StickerKeyboard extends InputMethodService {
                 if (composer.isEmpty()) {
                     // A new local word must not reuse a stale native composing range.
                     connection.finishComposingText(); composingConnection = connection;
+                    composingEnd = editorCursorHint(connection);
                 }
+                int previousLength = composer.text().length();
                 composer.append(key);
-                if (connection.setComposingText(composer.text(), 1)) rememberComposingEnd(connection);
+                if (connection.setComposingText(composer.text(), 1)) rememberComposingEnd(connection, previousLength);
                 else clearLocalComposition();
             } else {
                 finishComposition();
-                connection.commitText(String.valueOf(key), 1);
+                commitLiteral(connection, String.valueOf(key));
             }
         } finally { editingDepth--; connection.endBatchEdit(); }
     }
 
     /** Replace raw jamo atomically so multi-tap never exposes an intermediate word to the editor. */
     private void typeKoreanToken(String token) {
+        if (deferInput(() -> typeKoreanToken(token))) return;
         InputConnection connection = getCurrentInputConnection();
         if (connection == null) return;
         connection.beginBatchEdit(); editingDepth++;
@@ -274,21 +281,24 @@ public final class StickerKeyboard extends InputMethodService {
             if (edit.remove == 0 && edit.append.isEmpty()) return;
             if (composer.isEmpty()) {
                 connection.finishComposingText(); composingConnection = connection;
+                composingEnd = editorCursorHint(connection);
             }
             applyKoreanEdit(connection, edit);
         } finally { editingDepth--; connection.endBatchEdit(); }
     }
 
     private void applyKoreanEdit(InputConnection connection, KoreanKeyEngine.Edit edit) {
+        int previousLength = composer.text().length();
         for (int i = 0; i < edit.remove; i++) composer.backspace();
         for (char jamo : edit.append.toCharArray()) composer.append(jamo);
         if (connection.setComposingText(composer.text(), 1)) {
             if (composer.isEmpty()) { clearLocalComposition(); connection.finishComposingText(); }
-            else rememberComposingEnd(connection);
+            else rememberComposingEnd(connection, previousLength);
         } else clearLocalComposition();
     }
 
     private void delete() {
+        if (deferInput(this::delete)) return;
         InputConnection connection = getCurrentInputConnection();
         if (connection == null) return;
         connection.beginBatchEdit(); editingDepth++;
@@ -299,16 +309,96 @@ public final class StickerKeyboard extends InputMethodService {
             if (undo != null && !composer.isEmpty()) {
                 applyKoreanEdit(connection, undo); return;
             }
+            int previousLength = composer.text().length();
             if (composer.backspace()) {
                 connection.setComposingText(composer.text(), 1);
                 if (composer.isEmpty()) { clearLocalComposition(); connection.finishComposingText(); }
-                else rememberComposingEnd(connection);
+                else rememberComposingEnd(connection, previousLength);
             } else {
                 CharSequence selection = connection.getSelectedText(0);
-                if (selection != null && selection.length() > 0) connection.commitText("", 1);
-                else connection.deleteSurroundingTextInCodePoints(1, 0);
+                if (selection != null && selection.length() > 0) commitLiteral(connection, "");
+                else deleteCommittedCharacter(connection);
             }
         } finally { editingDepth--; connection.endBatchEdit(); }
+    }
+
+    private void deleteCommittedCharacter(InputConnection connection) {
+        int previousCursor = editorCursorHint(connection);
+        CharSequence before = textBefore(connection, 2);
+        if (before != null && before.length() > 0) {
+            int end = before.length();
+            char last = before.charAt(end - 1);
+            boolean incompletePair = Character.isLowSurrogate(last)
+                    && (end < 2 || !Character.isHighSurrogate(before.charAt(end - 2)));
+            if (!incompletePair && !Character.isHighSurrogate(last)) {
+                int count = Character.charCount(Character.codePointBefore(before, end));
+                // Use the original, widely implemented UTF-16 operation directly.
+                // Remote IPC acknowledges optional code-point calls even when ignored.
+                if (connection.deleteSurroundingText(count, 0)) {
+                    int actual = currentCursor(connection);
+                    cursorHint = actual >= 0 ? actual : previousCursor >= count ? previousCursor - count : -1;
+                    return;
+                }
+            }
+        }
+        // Some rich editors implement only native key events. Send one complete pair;
+        // unlike UTF-16 deletion the editor can also handle an unreadable emoji safely.
+        long time = SystemClock.uptimeMillis();
+        int flags = KeyEvent.FLAG_SOFT_KEYBOARD | KeyEvent.FLAG_KEEP_TOUCH_MODE;
+        connection.sendKeyEvent(new KeyEvent(time, time, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DEL,
+                0, 0, android.view.KeyCharacterMap.VIRTUAL_KEYBOARD, 0, flags));
+        connection.sendKeyEvent(new KeyEvent(time, SystemClock.uptimeMillis(), KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DEL,
+                0, 0, android.view.KeyCharacterMap.VIRTUAL_KEYBOARD, 0, flags));
+        cursorHint = -1;
+        pendingDelete = connection;
+        int generation = inputGeneration;
+        mainHandler.post(() -> {
+            if (destroyed || inputGeneration != generation) return;
+            if (getCurrentInputConnection() != connection) { cancelDeferredInput(); return; }
+            pendingDelete = null;
+            while (pendingDelete == null && !deferredInput.isEmpty()) deferredInput.removeFirst().run();
+        });
+    }
+
+    private boolean deferInput(Runnable action) {
+        if (pendingDelete == null) return false;
+        if (pendingDelete != getCurrentInputConnection()) { cancelDeferredInput(); return false; }
+        deferredInput.addLast(action); return true;
+    }
+    private void cancelDeferredInput() {
+        inputGeneration++; pendingDelete = null; deferredInput.clear();
+    }
+    private void enterKey() {
+        if (deferInput(this::enterKey)) return;
+        finishComposition();
+        if (sendDefaultEditorAction(true)) cursorHint = -1;
+        else {
+            InputConnection connection = getCurrentInputConnection();
+            if (connection != null) commitLiteral(connection, "\n");
+        }
+    }
+    private int editorCursorHint(InputConnection connection) {
+        if (cursorConnection != connection) {
+            cursorConnection = connection;
+            EditorInfo info = getCurrentInputEditorInfo();
+            cursorHint = info != null && info.initialSelStart == info.initialSelEnd ? info.initialSelEnd : -1;
+        }
+        ExtractedText snapshot = currentEditorText(connection);
+        if (snapshot != null && snapshot.selectionStart >= 0 && snapshot.selectionEnd >= 0
+                && snapshot.selectionStart != snapshot.selectionEnd) { cursorHint = -1; return -1; }
+        int actual = cursorOf(snapshot);
+        if (actual >= 0) cursorHint = actual;
+        else {
+            CharSequence before = textBefore(connection, 1);
+            if (before != null && before.length() == 0) cursorHint = 0;
+        }
+        return cursorHint;
+    }
+    private void commitLiteral(InputConnection connection, CharSequence text) {
+        int before = editorCursorHint(connection);
+        connection.commitText(text, 1);
+        int actual = currentCursor(connection);
+        cursorHint = actual >= 0 ? actual : before >= 0 ? before + text.length() : -1;
     }
 
     private void clearLocalComposition() {
@@ -321,12 +411,18 @@ public final class StickerKeyboard extends InputMethodService {
         catch (RuntimeException unavailable) { return null; }
     }
     private int currentCursor(InputConnection connection) {
-        ExtractedText text = currentEditorText(connection);
+        return cursorOf(currentEditorText(connection));
+    }
+    private int cursorOf(ExtractedText text) {
         return text != null && text.selectionStart == text.selectionEnd && text.selectionEnd >= 0
                 ? text.startOffset + text.selectionEnd : -1;
     }
-    private void rememberComposingEnd(InputConnection connection) {
-        composingEnd = currentCursor(connection); reanchorComposition = false;
+    private void rememberComposingEnd(InputConnection connection, int previousLength) {
+        int cursor = currentCursor(connection);
+        if (cursor >= 0) composingEnd = cursor;
+        else if (composingEnd >= 0) composingEnd += composer.text().length() - previousLength;
+        cursorConnection = connection; cursorHint = composingEnd;
+        reanchorComposition = false;
     }
     private void restoreComposingRegion(InputConnection connection) {
         if (!reanchorComposition || composer.isEmpty()) return;
@@ -341,29 +437,70 @@ public final class StickerKeyboard extends InputMethodService {
     private void synchronizeComposition(InputConnection connection) {
         if (composer.isEmpty()) return;
         boolean changed = composingConnection != connection;
-        try {
-            CharSequence before = connection.getTextBeforeCursor(composer.text().length(), 0);
-            if (before != null && !composer.text().contentEquals(before)) changed = true;
-        } catch (RuntimeException unavailable) { /* Use selection callbacks when a field cannot expose text. */ }
-        int cursor = currentCursor(connection);
+        String word = composer.text();
+        CharSequence before = textBefore(connection, word.length());
+        // Editors may legitimately return fewer characters than requested. Only a
+        // contradictory suffix (including an externally cleared field) invalidates us.
+        if (before != null && (before.length() == 0 || !word.endsWith(before.toString()))) changed = true;
+        ExtractedText snapshot = currentEditorText(connection);
+        int cursor = cursorOf(snapshot);
+        if (snapshot != null) {
+            if (snapshot.selectionStart >= 0 && snapshot.selectionEnd >= 0
+                    && snapshot.selectionStart != snapshot.selectionEnd) changed = true;
+            if (snapshot.text != null && snapshot.partialStartOffset < 0
+                    && snapshot.selectionEnd >= word.length() && snapshot.selectionEnd <= snapshot.text.length()
+                    && !word.contentEquals(snapshot.text.subSequence(snapshot.selectionEnd - word.length(), snapshot.selectionEnd))) changed = true;
+        }
         if (cursor >= 0 && composingEnd >= 0 && cursor != composingEnd) changed = true;
-        if (changed) { clearLocalComposition(); connection.finishComposingText(); }
+        if (changed) { clearLocalComposition(); connection.finishComposingText(); cursorHint = cursor; }
+        else if (composingEnd < 0 && cursor >= 0) composingEnd = cursor;
+    }
+    private CharSequence textBefore(InputConnection connection, int length) {
+        try { return connection.getTextBeforeCursor(length, 0); }
+        catch (RuntimeException unavailable) { return null; }
     }
     private void finishComposition() {
+        int end = composingEnd;
         clearLocalComposition();
         InputConnection connection = getCurrentInputConnection();
-        if (connection != null) connection.finishComposingText();
+        if (connection != null) {
+            connection.finishComposingText();
+            if (end >= 0 && cursorConnection == connection) cursorHint = end;
+        }
     }
 
     @Override public void onUpdateSelection(int oldStart, int oldEnd, int newStart,
                                              int newEnd, int candidatesStart, int candidatesEnd) {
         super.onUpdateSelection(oldStart, oldEnd, newStart, newEnd, candidatesStart, candidatesEnd);
-        if (editingDepth > 0 || composer.isEmpty()) return;
+        if (editingDepth > 0) return;
         InputConnection connection = getCurrentInputConnection();
         if (connection == null) { clearLocalComposition(); return; }
+        if (composer.isEmpty()) {
+            if (newStart == newEnd && newEnd >= 0
+                    && (cursorHint < 0 || oldStart == cursorHint && oldEnd == cursorHint || newEnd == cursorHint)) {
+                cursorConnection = connection; cursorHint = newEnd;
+            } else if (newStart != newEnd) cursorHint = -1;
+            return;
+        }
         synchronizeComposition(connection);
         if (composer.isEmpty()) return;
         int actual = currentCursor(connection);
+        if (actual < 0) {
+            // getExtractedText is optional (BaseInputConnection returns null). Keep
+            // valid composition and use the editor's callback to anchor its range.
+            CharSequence before = textBefore(connection, Math.max(128, composer.text().length()));
+            if (newStart == newEnd && (newEnd < 0 || before != null && newEnd < before.length())) return;
+            if (newStart == newEnd && composingEnd >= 0 && newEnd != composingEnd
+                    && (oldStart != composingEnd || oldEnd != composingEnd)) return;
+            if (newStart != newEnd || newEnd < composer.text().length()
+                    || composingEnd >= 0 && newEnd != composingEnd) { finishComposition(); cursorHint = newStart == newEnd ? newEnd : -1; return; }
+            if (composingEnd < 0 && before != null && newEnd != before.length()) return;
+            if (candidatesStart < 0 || candidatesEnd < 0) {
+                composingEnd = newEnd; reanchorComposition = true; return;
+            }
+            if (newEnd == candidatesEnd) { composingEnd = newEnd; return; }
+            finishComposition(); return;
+        }
         if ((candidatesStart < 0 || candidatesEnd < 0) && actual >= 0 && actual == composingEnd) {
             // Old and new messages can have the same caret offset. Their unchanged current
             // text is the stronger evidence; re-establish its composing range before editing.
@@ -412,6 +549,7 @@ public final class StickerKeyboard extends InputMethodService {
     }
 
     @Override public void onFinishInput() {
+        cancelDeferredInput();
         finishComposition(); hardwareVisibility.reset();
         super.onFinishInput();
     }
@@ -477,6 +615,7 @@ public final class StickerKeyboard extends InputMethodService {
 
     @Override public void onDestroy() {
         destroyed = true;
+        cancelDeferredInput();
         if (panel != null) panel.stopRepeating();
         getSystemService(ClipboardManager.class).removePrimaryClipChangedListener(clipboardListener);
         clipboardWorker.shutdown(); mainHandler.removeCallbacksAndMessages(null);

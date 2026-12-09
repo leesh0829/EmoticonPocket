@@ -1,0 +1,17 @@
+Validated locally:2026-12-09T01:21:49.963514+00:00
+WSL native: signing environment + bash scripts/verify.sh.
+Python release packaging:2 tests passed. Android:288 tests,0 failures/errors/skipped.
+BUILD SUCCESSFUL in1m27s; testDebugUnitTest,assembleDebug,assembleRelease and release lint vital.
+Package app.conpocket, versionCode17/versionName0.3.
+Local APK SHA256:607c189f2abcc3424678d44aafd9b7528b9cc32098fe65e89e20ffb5d76e06e9
+Local APK bytes:347598
+Signing certificate SHA256:fd1bf7498130e7c2f02282ef4bf1918aa9a072e45d89537cc1fe9fe412e9a486; same as prior0.2.
+
+Reported bugs reproduced with real EditText backed InputConnections whose optional extracted-text, composing-range and deletion capabilities are missing/limited. Initial12 tests yielded9 failures: Korean jamo split after missing-range notifications/short context and committed newline deletion stalled. Existing SendCompositionTest and CompactServiceTest retained.
+20 new EditorCompatibilityTest cases now pass: absent/opaque extraction, native-ended spans, truncated context, genuine selection/movement, external replacement despite matching suffix, late empty/equal/larger cursor callbacks after send/space, immediate newline deletion, surrogate integrity with truncated context, codepoint no-op acknowledged true, UTF16/native-key fallback, queued native DEL before following input, and cancellation on input-session switch.
+
+Review findings reproduced and fixed: larger stale offsets must not reanchor a new message; modern IPC acknowledgements do not prove optional codepoint deletion occurred. The service now tracks connection-scoped expected cursor positions, validates current suffix/full snapshots, uses the original UTF16 deletion directly for readable complete codepoints, and sends a single native DEL pair when necessary. Deferred subsequent input is session/generation scoped and drains after native events; session switches/destroy cancel it.
+The queued-key fixture dispatches actual keys to EditText through a Handler because JVM tests have no bound cross-process IME event channel.
+Android references consulted: developer.android.com/reference/android/view/inputmethod/InputConnection and AOSP IRemoteInputConnectionInvoker.java. No dependency/permission changes.
+
+No physical Samsung/Naver/search/note application verification performed. Regression suite verifies reproduced input-connection conditions; device-specific behavior remains to be checked after update.
