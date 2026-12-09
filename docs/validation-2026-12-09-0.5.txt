@@ -1,0 +1,20 @@
+Validated locally:2026-12-09T02:58:00.913617+00:00
+WSL native signing environment + bash scripts/verify.sh.
+Python release packaging:2 tests passed. Android:325 tests,0 failures/errors/skipped.
+BUILD SUCCESSFUL in1m21s: testDebugUnitTest,assembleDebug,assembleRelease,release lint vital.
+Actual signed package app.conpocket/versionCode19/versionName0.5.
+Local APK SHA256:fc6ae43f2bd7fcf2df3ff44918cf283363fe961694d371ad20fe967c7f9b972e
+Local APK bytes:354726
+Certificate SHA256:fd1bf7498130e7c2f02282ef4bf1918aa9a072e45d89537cc1fe9fe412e9a486; same signing identity as0.4.
+
+User confirmed screen-keyboard input in T전화 and 네이버지도 still splits jamo in0.4. Prior optional-capability tests did not cover batched edit application or restartInput lifecycle. No claim either application uses a particular toolkit.
+Reproduced3 failures when the same editor restarted with a new connection or ended its composing span; output was separated jamo or a duplicated prefix. Restart now adopts a connection only when current text proves the complete old word at the unchanged caret, with no contradictory suffix/snapshot or selection. It reanchors before the next edit. External replacement/movement/new editor sessions still invalidate composition.
+Fresh review reproduced2 additional failures with short/unavailable surrounding reads despite a valid full snapshot. Snapshot fallback now retains the verified word; completely unreadable restarts conservatively clear state to avoid restoring unrelated text.
+Independently reproduced3 failures when edits apply only at endBatchEdit: rememberComposingEnd read the pre-edit caret inside the batch, then synchronization falsely classified the real post-edit caret as external movement. It now advances the validated expected anchor by the composed UTF16 length difference; unknown anchors remain unknown until a post-batch read/callback.
+AndroidX current RecordingInputConnection corroborates command buffering until the outer batch ends and pre-edit state reads. Reference:https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/foundation/foundation/src/androidMain/kotlin/androidx/compose/foundation/text/input/internal/RecordingInputConnection.android.kt
+Framework restart lifecycle reference:https://raw.githubusercontent.com/aosp-mirror/platform_frameworks_base/master/core/java/android/inputmethodservice/InputMethodService.java
+
+EditorCompatibilityTest:32 passed (12 new tests). Fixture uses a real EditText and optional delayed composing commands flushed at batch end; restart callbacks replace the connection/end the span. Coverage includes restarts with/without extracted text, short/null surrounding reads, external replacement/movement, batched typing with/without restarts, jamo backspace continuation, middle-selection replacement, and compact cycling/undo across restart.
+Existing SendCompositionTest7, CompactServiceTest7, PhysicalKeyboardTest25 passed in focused validation; full suite325 Android tests passed. Fresh independent review found no remaining important issue after the snapshot/caret corrections. No dependencies or permissions added.
+
+No physical T전화/네이버지도/Galaxy verification performed. Tests prove the reproduced compatibility conditions; reported-app behavior still requires device confirmation.

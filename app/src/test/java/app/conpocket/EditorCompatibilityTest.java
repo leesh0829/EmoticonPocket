@@ -30,7 +30,7 @@ public class EditorCompatibilityTest {
     private EditText editor;
     private InputConnection nativeEditor;
     private boolean extraction = true, beforeReadable = true, codePointDelete = true, charDelete = true;
-    private boolean acknowledgeIgnoredDelete, asynchronousKeys;
+    private boolean acknowledgeIgnoredDelete, asynchronousKeys, batchComposing;
     private int beforeLimit = Integer.MAX_VALUE, oldCursor;
     private final StringBuilder submitted = new StringBuilder();
 
@@ -42,6 +42,27 @@ public class EditorCompatibilityTest {
         nativeEditor = editor.onCreateInputConnection(new EditorInfo()); assertNotNull(nativeEditor);
         EditText target = editor;
         InputConnection connection = new InputConnectionWrapper(nativeEditor, false) {
+            private int batchDepth;
+            private final java.util.ArrayDeque<Runnable> edits = new java.util.ArrayDeque<>();
+            private boolean record(Runnable edit) {
+                if (!batchComposing || batchDepth == 0) return false;
+                edits.addLast(edit); return true;
+            }
+            @Override public boolean beginBatchEdit() { batchDepth++; return super.beginBatchEdit(); }
+            @Override public boolean endBatchEdit() {
+                if (--batchDepth == 0) while (!edits.isEmpty()) edits.removeFirst().run();
+                return super.endBatchEdit();
+            }
+            @Override public boolean setComposingText(CharSequence value, int position) {
+                String text = value.toString();
+                return record(() -> super.setComposingText(text, position)) || super.setComposingText(text, position);
+            }
+            @Override public boolean finishComposingText() {
+                return record(() -> super.finishComposingText()) || super.finishComposingText();
+            }
+            @Override public boolean setComposingRegion(int start, int end) {
+                return record(() -> super.setComposingRegion(start, end)) || super.setComposingRegion(start, end);
+            }
             @Override public ExtractedText getExtractedText(ExtractedTextRequest request, int flags) {
                 return extraction ? super.getExtractedText(request, flags) : null;
             }
@@ -94,6 +115,98 @@ public class EditorCompatibilityTest {
     }
     private void delete() { keys.backspace(); Shadows.shadowOf(Looper.getMainLooper()).idle(); }
     @After public void close() { if (service != null) service.onDestroy(); }
+
+    private void restartEditor(boolean replaceConnection, boolean endSpan) {
+        if (endSpan) nativeEditor.finishComposingText();
+        if (replaceConnection) {
+            InputConnection previous = service.getCurrentInputConnection();
+            ReflectionHelpers.setField(service, "mStartedInputConnection", new InputConnectionWrapper(previous, false));
+        }
+        EditorInfo info = new EditorInfo();
+        info.inputType = InputType.TYPE_CLASS_TEXT;
+        info.imeOptions = EditorInfo.IME_ACTION_SEARCH;
+        info.initialSelStart = editor.getSelectionStart(); info.initialSelEnd = editor.getSelectionEnd();
+        ReflectionHelpers.setField(service, "mInputEditorInfo", info);
+        service.onStartInput(info, true);
+        service.onStartInputView(info, true);
+    }
+
+    @Test public void searchRestartsWithNewConnectionsDoNotSplitAnUnchangedKoreanWord() {
+        setup(false);
+        for (char key : "ㅂㅏㄱㄱㅕㅇㅅㅣㄱ".toCharArray()) {
+            keys.input(key, true);
+            restartEditor(true, true);
+        }
+        assertEquals("박경식", text());
+    }
+
+    @Test public void restartWithSameConnectionAndEndedSpanDoesNotDuplicateTheWord() {
+        setup(false); type("ㅂㅏㄱ"); restartEditor(false, true);
+        type("ㄱㅕㅇㅅㅣㄱ"); assertEquals("박경식", text());
+    }
+
+    @Test public void searchRestartWithoutExtractionRetainsValidatedComposition() {
+        extraction = false; setup(false);
+        for (char key : "ㄱㅗㅏㅊㅓㄴㅊㅓㅇㅅㅏㅇㅕㄱ".toCharArray()) {
+            keys.input(key, true); restartEditor(true, true);
+        }
+        assertEquals("과천청사역", text());
+    }
+
+    @Test public void restartCanValidateTheFullSnapshotWhenSurroundingTextIsShortened() {
+        beforeLimit = 1; setup(false); type("ㄱㅏㄴㅏㄷ");
+        restartEditor(true, true); type("ㅏ"); assertEquals("가나다", text());
+    }
+
+    @Test public void restartCanValidateTheFullSnapshotWithoutSurroundingTextAccess() {
+        beforeReadable = false; setup(false); type("ㄱ");
+        restartEditor(false, false); type("ㅏ"); assertEquals("가", text());
+    }
+
+    @Test public void restartingAfterExternalReplacementCannotResurrectTheOldSearch() {
+        setup(false); type("ㅂㅏㄱ");
+        editor.setText("다른검색"); editor.setSelection(editor.length());
+        restartEditor(true, true); type("ㄴㅏ"); assertEquals("다른검색나", text());
+    }
+
+    @Test public void restartingAfterCursorMoveDoesNotRecomposeTextAtTheOldCaret() {
+        setup(false); type("ㄱㅏㄱㅏ"); editor.setSelection(1);
+        restartEditor(true, true); type("ㄴㅏ"); assertEquals("가나가", text());
+    }
+
+    @Test public void editorApplyingCompositionAtBatchEndDoesNotSplitScreenKeyboardInput() {
+        batchComposing = true; setup(false);
+        typeWithCallbacks("ㅂㅏㄱㄱㅕㅇㅅㅣㄱ", false); assertEquals("박경식", text());
+    }
+
+    @Test public void batchedCompositionWithSearchRestartsStillBuildsCompleteWords() {
+        batchComposing = true; setup(false);
+        for (char key : "ㄱㅗㅏㅊㅓㄴㅊㅓㅇㅅㅏㅇㅕㄱ".toCharArray()) {
+            keys.input(key, true); restartEditor(true, true);
+        }
+        assertEquals("과천청사역", text());
+    }
+
+    @Test public void batchedCompositionBackspaceStillRemovesOneJamoAndCanContinue() {
+        batchComposing = true; setup(false); type("ㄱㅏㄴㅏ");
+        keys.backspace(); assertEquals("간", text());
+        type("ㅏ"); assertEquals("가나", text());
+    }
+
+    @Test public void batchedMiddleSelectionReplacementCanAcquireANewCompositionAnchor() {
+        batchComposing = true; setup(false);
+        editor.setText("가나다"); editor.setSelection(1, 2);
+        typeWithCallbacks("ㄹㅏ", false); assertEquals("가라다", text());
+    }
+
+    @Test public void batchedCompactCycleAndUndoSurviveAValidatedRestart() {
+        batchComposing = true; setup(false);
+        new KeyboardPreferences(service).setLayout(false, KoreanLayout.Type.CHEONJIIN);
+        for (String token : new String[]{"ㄱㅋ", "ㅣ", "ㆍ", "ㆍ"}) keys.koreanKey(token);
+        assertEquals("갸", text()); restartEditor(true, true);
+        keys.backspace(); assertEquals("가", text());
+        keys.koreanKey("ㆍ"); assertEquals("갸", text());
+    }
 
     @Test public void missingExtractedTextDoesNotSplitJamoAfterSpanEndNotifications() {
         extraction = false; setup(false);

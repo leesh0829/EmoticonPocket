@@ -156,6 +156,35 @@ public final class StickerKeyboard extends InputMethodService {
             // initialToolType can be retained metadata from an old click. Wait for
             // an editor tool update rather than manufacturing a fresh touch time.
             if (panel != null) updateInputViewShown();
+        } else resumeCompositionAfterRestart(cursorConnection, info);
+    }
+
+    private void resumeCompositionAfterRestart(InputConnection connection, EditorInfo info) {
+        if (composer.isEmpty()) return;
+        String word = composer.text();
+        ExtractedText snapshot = currentEditorText(connection);
+        int cursor = cursorOf(snapshot);
+        if (cursor < 0 && info.initialSelStart == info.initialSelEnd) cursor = info.initialSelEnd;
+        CharSequence before = connection == null ? null : textBefore(connection, word.length());
+        boolean selected = snapshot != null && snapshot.selectionStart != snapshot.selectionEnd;
+        boolean snapshotCoversWord = snapshot != null && snapshot.text != null && snapshot.partialStartOffset < 0
+                && snapshot.selectionEnd >= word.length() && snapshot.selectionEnd <= snapshot.text.length();
+        boolean snapshotMatches = snapshotCoversWord && word.contentEquals(snapshot.text.subSequence(
+                snapshot.selectionEnd - word.length(), snapshot.selectionEnd));
+        boolean verifiedWord = snapshotMatches || before != null && word.contentEquals(before);
+        boolean contradictory = before != null && (before.length() == 0 || !word.endsWith(before.toString()))
+                || snapshotCoversWord && !snapshotMatches;
+        // restartInput can replace the connection and end its composing span while
+        // a search field refreshes suggestions. Identity alone is not an edit.
+        // Require the entire old word at the unchanged caret before adopting it.
+        if (physicalTextEditor() && !selected && cursor >= word.length() && cursor == composingEnd
+                && verifiedWord && !contradictory) {
+            composingConnection = connection;
+            cursorHint = cursor;
+            reanchorComposition = true;
+        } else {
+            clearLocalComposition();
+            if (connection != null) connection.finishComposingText();
         }
     }
 
@@ -454,9 +483,10 @@ public final class StickerKeyboard extends InputMethodService {
                 ? text.startOffset + text.selectionEnd : -1;
     }
     private void rememberComposingEnd(InputConnection connection, int previousLength) {
-        int cursor = currentCursor(connection);
-        if (cursor >= 0) composingEnd = cursor;
-        else if (composingEnd >= 0) composingEnd += composer.text().length() - previousLength;
+        // Some editors apply commands only at endBatchEdit. A read here can still
+        // return the pre-edit caret and invalidate the next keystroke. Advance the
+        // validated anchor; resolve an unknown anchor after the batch instead.
+        if (composingEnd >= 0) composingEnd += composer.text().length() - previousLength;
         cursorConnection = connection; cursorHint = composingEnd;
         reanchorComposition = false;
     }
