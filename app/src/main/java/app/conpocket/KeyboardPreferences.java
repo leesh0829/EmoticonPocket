@@ -39,6 +39,9 @@ public final class KeyboardPreferences {
         preferences.edit().putBoolean("toggle_" + toggle.name(), enabled).apply();
     }
 
+    boolean hardwareKorean() { return preferences.getBoolean("hardware_korean", true); }
+    void setHardwareKorean(boolean value) { preferences.edit().putBoolean("hardware_korean", value).apply(); }
+
     public int heightPercent(boolean landscape) {
         return clampHeight(preferences.getInt(orientation("height", landscape), 100));
     }

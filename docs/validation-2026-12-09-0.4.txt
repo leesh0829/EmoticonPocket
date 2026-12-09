@@ -1,0 +1,15 @@
+Validated locally:2026-12-09T02:22:38.568933+00:00
+WSL native signing environment + bash scripts/verify.sh.
+Python release packaging:2 tests passed. Android:313 tests,0 failures/errors/skipped.
+BUILD SUCCESSFUL in1m19s: testDebugUnitTest,assembleDebug,assembleRelease,release lint vital.
+Actual signed package app.conpocket/versionCode18/versionName0.4. Compiled input_method.xml includes Korean and ASCII-capable English subtypes (optimized resource path:res/EJ.xml).
+Local APK SHA256:018331e2577f49663fd39081f2ee3032ede85681bbbf9143fdb42c72c8b8fb08
+Local APK bytes:354246
+Certificate SHA256:fd1bf7498130e7c2f02282ef4bf1918aa9a072e45d89537cc1fe9fe412e9a486; same signing identity as0.3.
+
+Root cause: physical onKeyDown/onKeyUp previously handled only Back; no external Korean composer/language toggle path. Korean subtype was the only declared language.
+PhysicalKeyboardTest:25 passed. Initial17 tests produced16 functional failures. Fresh review led to8 additional reproducing failures, now corrected. Native English CapsLock tested as preserved routing; JVM native key-map behavior itself is outside app scope.
+Coverage: hidden/no-panel Korean input, language key and Linux scan122 fallback, rightAlt standalone/chord/cancel/duplicate down, ShiftSpace held/released Shift, one toggle per press, Korean Shift/Caps rules, Ctrl/Meta/Alt pass-through, navigation/deletion/newline, view/editor/subtype language synchronization, raw/password/null-connection/synthetic events, committed desktop text, local query letters/delete/enter/paste/navigation/numeric host, mixed compact-touch/physical undo, consumed/native held repeats and balanced key-up routing.
+Korean physical mapping is standard two-set independent of screen layouts. Native English keys/dead keys/shortcuts retained. Local search owns its input/edit keys and clipboard paste; it never forwards edits to chat. Key states reset on editor changes, language preference persists. Switching language never requests a software keyboard window.
+No dependency or storage permission changes. Tests use real EditText editing with hardware KeyEvents and physical-source metadata.
+Physical Samsung Multi Control connection/key delivery has not been verified. If the bridge intercepts the dedicated key before forwarding, rightAlt or ShiftSpace are available alternatives; actual device testing remains necessary.

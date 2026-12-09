@@ -17,7 +17,7 @@ Python 릴리즈 메타데이터 테스트, Android JVM 테스트, debug/release
 
 ## 버전 정책
 
-`versionName`은 사용자에게 보이는 버전이고, `versionCode`는 업데이트 순서를 판단하는 내부 번호입니다. `versionCode`는 배포할 때마다 증가시킵니다. 현재 표시 버전 `0.3`의 내부 번호는 `17`입니다. 표시 버전을 다시 시작한 `0.1`의 내부 번호는 `15`로, 이전 `0.14` 설치본에서도 업데이트할 수 있습니다.
+`versionName`은 사용자에게 보이는 버전이고, `versionCode`는 업데이트 순서를 판단하는 내부 번호입니다. `versionCode`는 배포할 때마다 증가시킵니다. 현재 표시 버전 `0.4`의 내부 번호는 `18`입니다. 표시 버전을 다시 시작한 `0.1`의 내부 번호는 `15`로, 이전 `0.14` 설치본에서도 업데이트할 수 있습니다.
 
 ## 릴리즈 만들기
 
@@ -37,7 +37,7 @@ Python 릴리즈 메타데이터 테스트, Android JVM 테스트, debug/release
 로컬 게시 파일 생성은 서명된 release 빌드 후 실행합니다.
 
 ```bash
-python3 scripts/release_assets.py --tag v0.3
+python3 scripts/release_assets.py --tag v0.4
 ```
 
 앱의 업데이트 확인에는 공개 릴리즈의 `update.json`이 필요합니다. APK를 수동 업로드한다면 이 파일과 일치하는 APK도 함께 올려야 합니다.

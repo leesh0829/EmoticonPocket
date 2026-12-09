@@ -15,6 +15,7 @@ import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
 import android.view.inputmethod.InputContentInfo;
 import android.view.inputmethod.InputMethodManager;
+import android.view.inputmethod.InputMethodSubtype;
 
 /** Text keyboard with a second tab for the locally stored sticker collection. */
 public final class StickerKeyboard extends InputMethodService {
@@ -31,6 +32,7 @@ public final class StickerKeyboard extends InputMethodService {
     private final java.util.ArrayDeque<Runnable> deferredInput = new java.util.ArrayDeque<>();
     private boolean reanchorComposition;
     private KeyboardPanel panel;
+    private PhysicalKeyboardInput physicalKeyboard;
     private boolean passwordField;
     private ClipboardStore clipboard;
     private final java.util.concurrent.ExecutorService clipboardWorker = java.util.concurrent.Executors.newSingleThreadExecutor();
@@ -43,6 +45,36 @@ public final class StickerKeyboard extends InputMethodService {
     @Override public void onCreate() {
         super.onCreate();
         clipboard = new ClipboardStore(this);
+        physicalKeyboard = new PhysicalKeyboardInput(new KeyboardPreferences(this).hardwareKorean(), new PhysicalKeyboardInput.Listener() {
+            @Override public boolean acceptsText() { return physicalTextEditor(); }
+            @Override public boolean localSearch() { return panel != null && panel.hasLocalSearch(); }
+            @Override public void input(char value, boolean korean) {
+                if (localSearch()) panel.inputPhysicalCharacter(value, korean); else type(value, korean);
+            }
+            @Override public void backspace() { if (localSearch()) panel.backspaceInput(); else delete(); }
+            @Override public void searchEnter() { if (localSearch()) panel.enterInput(); }
+            @Override public void searchPaste() {
+                if (!localSearch()) return;
+                try {
+                    ClipData clip = getSystemService(ClipboardManager.class).getPrimaryClip();
+                    if (clip != null && clip.getItemCount() > 0 && clip.getItemAt(0).getText() != null)
+                        panel.insertTextMacro(clip.getItemAt(0).getText().toString());
+                } catch (RuntimeException unavailable) { notice("클립보드 텍스트를 읽을 수 없어요."); }
+            }
+            @Override public void searchCancel() { if (localSearch()) panel.closeSearch(); }
+            @Override public void finishForNativeKey() {
+                if (!composer.isEmpty()) finishComposition();
+                cursorHint = -1;
+            }
+            @Override public void languageChanged(boolean korean) {
+                finishComposition();
+                new KeyboardPreferences(StickerKeyboard.this).setHardwareKorean(korean);
+                if (panel != null && physicalTextEditor()) panel.setKoreanLanguage(korean);
+            }
+            @Override public void languageFeedback(boolean korean) {
+                android.widget.Toast.makeText(StickerKeyboard.this, korean ? "한국어" : "English", android.widget.Toast.LENGTH_SHORT).show();
+            }
+        });
         getSystemService(ClipboardManager.class).addPrimaryClipChangedListener(clipboardListener);
     }
 
@@ -52,6 +84,7 @@ public final class StickerKeyboard extends InputMethodService {
             @Override public void koreanKey(String token) { typeKoreanToken(token); }
             @Override public void backspace() { delete(); }
             @Override public void enter() { enterKey(); }
+            @Override public void languageChanged(boolean korean) { physicalKeyboard.setKorean(korean); }
             @Override public void finishComposition() { StickerKeyboard.this.finishComposition(); }
             @Override public void attach(StickerStore.Sticker sticker) { StickerKeyboard.this.attach(sticker); }
             @Override public void library() {
@@ -108,11 +141,13 @@ public final class StickerKeyboard extends InputMethodService {
                 startActivity(new Intent(StickerKeyboard.this, KeyboardSettingsActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             }
         });
+        panel.setKoreanLanguage(physicalKeyboard.korean());
         return new ImeGestureHost(this, panel);
     }
 
     @Override public void onStartInput(EditorInfo info, boolean restarting) {
         super.onStartInput(info, restarting);
+        physicalKeyboard.resetKeys();
         cancelDeferredInput();
         cursorConnection = getCurrentInputConnection();
         cursorHint = info.initialSelStart == info.initialSelEnd ? info.initialSelEnd : -1;
@@ -134,6 +169,7 @@ public final class StickerKeyboard extends InputMethodService {
                  variation == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD)) ||
                 (type == InputType.TYPE_CLASS_NUMBER && variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD);
         if (panel == null) return;
+        panel.setKoreanLanguage(physicalKeyboard.korean());
         panel.configure(type == InputType.TYPE_CLASS_NUMBER || type == InputType.TYPE_CLASS_PHONE,
                 passwordField, actionLabel(info));
         java.util.List<StickerStore.Sticker> stickers = new StickerStore(this).list();
@@ -549,6 +585,7 @@ public final class StickerKeyboard extends InputMethodService {
     }
 
     @Override public void onFinishInput() {
+        physicalKeyboard.resetKeys();
         cancelDeferredInput();
         finishComposition(); hardwareVisibility.reset();
         super.onFinishInput();
@@ -560,11 +597,44 @@ public final class StickerKeyboard extends InputMethodService {
         if (code == KeyEvent.KEYCODE_BACK && panel != null && (panel.closeEmoji() || panel.closeSearch())) {
             searchBackConsumed = true; return true;
         }
+        if (physicalKeyboard.down(code, event)) return true;
         return super.onKeyDown(code, event);
     }
     @Override public boolean onKeyUp(int code, KeyEvent event) {
         if (code == KeyEvent.KEYCODE_BACK && searchBackConsumed) { searchBackConsumed = false; return true; }
+        if (physicalKeyboard.up(code, event)) return true;
         return super.onKeyUp(code, event);
+    }
+
+    @Override public boolean onKeyMultiple(int code, int count, KeyEvent event) {
+        String text = event.getCharacters();
+        if (code == KeyEvent.KEYCODE_UNKNOWN && text != null && !text.isEmpty()
+                && (event.getFlags() & KeyEvent.FLAG_SOFT_KEYBOARD) == 0
+                && (physicalTextEditor() || panel != null && panel.hasLocalSearch())) {
+            finishComposition();
+            if (panel != null && panel.hasLocalSearch()) panel.insertTextMacro(text);
+            else if (getCurrentInputConnection() != null) commitLiteral(getCurrentInputConnection(), text);
+            return true;
+        }
+        return super.onKeyMultiple(code, count, event);
+    }
+
+    @Override protected void onCurrentInputMethodSubtypeChanged(InputMethodSubtype subtype) {
+        super.onCurrentInputMethodSubtypeChanged(subtype);
+        if (subtype == null || physicalKeyboard == null) return;
+        String locale = subtype.getLocale();
+        if (locale.startsWith("ko")) physicalKeyboard.setKorean(true);
+        else if (locale.startsWith("en")) physicalKeyboard.setKorean(false);
+    }
+
+    private boolean physicalTextEditor() {
+        EditorInfo info = getCurrentInputEditorInfo();
+        if (getCurrentInputConnection() == null || info == null
+                || (info.inputType & InputType.TYPE_MASK_CLASS) != InputType.TYPE_CLASS_TEXT) return false;
+        int variation = info.inputType & InputType.TYPE_MASK_VARIATION;
+        return variation != InputType.TYPE_TEXT_VARIATION_PASSWORD
+                && variation != InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD
+                && variation != InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD;
     }
 
     @Override public boolean onEvaluateInputViewShown() {

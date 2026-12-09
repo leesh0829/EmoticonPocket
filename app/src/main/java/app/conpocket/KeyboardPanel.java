@@ -38,6 +38,7 @@ final class KeyboardPanel extends LinearLayout {
         void clipboardClearUnpinned();
         void editSelection(int action);
         void textMacro(String text);
+        default void languageChanged(boolean korean) { }
     }
     private static final String[] ENGLISH = {"qwertyuiop", "asdfghjkl", "zxcvbnm"};
     private static final String[] SYMBOLS = {"+×÷=/_<>[]", "!@#$%^&*()", "-'\":;,.?"};
@@ -114,6 +115,15 @@ final class KeyboardPanel extends LinearLayout {
         clipboard = entries; if (clipboardTab) render();
     }
     void setStatus(String message) { statusMessage = message; if (status != null) status.setText(message); }
+    boolean hasLocalSearch() { return searchExpanded; }
+    void inputPhysicalCharacter(char value, boolean korean) { resetLocalEngine(); inputCharacter(value, korean); }
+    void setKoreanLanguage(boolean value) {
+        if (korean == value) return;
+        finishTypingComposition(); korean = value; symbols = false; shift = false; refreshShift(); render();
+    }
+    private void toggleLanguage() {
+        setKoreanLanguage(!korean); listener.languageChanged(korean);
+    }
     void stopRepeating() { typingSession.cancel(); cancelKeys(this); popup.cancel(); }
 
     @Override public boolean dispatchTouchEvent(MotionEvent event) {
@@ -292,9 +302,7 @@ final class KeyboardPanel extends LinearLayout {
             finishTypingComposition(); symbols = !symbols; shift = false; refreshShift(); render();
         });
         symbolButton.setFlushOnOverlap(true);
-        addKey(bottom, "한/영", 105f, keyHeight(), true, () -> {
-            finishTypingComposition(); korean = !korean; symbols = false; shift = false; refreshShift(); render();
-        }).setFlushOnOverlap(true);
+        addKey(bottom, "한/영", 105f, keyHeight(), true, this::toggleLanguage).setFlushOnOverlap(true);
         character(bottom, ',', keyHeight(), false, 105f);
         HoldKey space = addKey(bottom, korean ? "한국어   ␣" : "English   ␣", 433f, keyHeight(), false, () -> { finishTypingComposition(); inputCharacter(' ', false); });
         space.setContentDescription("스페이스");
@@ -350,7 +358,7 @@ final class KeyboardPanel extends LinearLayout {
             case "@delete" -> backspaceInput();
             case "@enter" -> enterInput();
             case "@space" -> { finishTypingComposition(); inputCharacter(' ', false); }
-            case "@language" -> { finishTypingComposition(); korean = !korean; symbols = false; shift = false; render(); }
+            case "@language" -> toggleLanguage();
             case "@symbols" -> { finishTypingComposition(); symbols = true; shift = false; render(); }
             case "@left" -> moveCursor(CursorNavigator.Direction.LEFT);
             case "@right" -> moveCursor(CursorNavigator.Direction.RIGHT);
@@ -562,24 +570,24 @@ final class KeyboardPanel extends LinearLayout {
         for (StickerStore.Sticker item:stickers) if (query.isEmpty() || searchKey(item.name).contains(query)) found.add(item);
         addStickerGrid(searchResults,found,0,true);
     }
-    private void inputCharacter(char key, boolean korean) {
+    void inputCharacter(char key, boolean korean) {
         if (!korean) resetLocalEngine();
         if (searchExpanded) { searchQuery.input(key,korean);refreshSearchResults(); }
         else listener.input(key,korean);
     }
-    private void backspaceInput() {
+    void backspaceInput() {
         if (searchExpanded) {
             KoreanKeyEngine.Edit undo = localEngine == null ? null : localEngine.backspace(android.os.SystemClock.uptimeMillis());
             if (undo == null) searchQuery.delete(); else searchQuery.applyEdit(undo);
             refreshSearchResults();
         } else { resetLocalEngine(); listener.backspace(); }
     }
-    private void enterInput() {
+    void enterInput() {
         resetLocalEngine();
         if (searchExpanded) { searchQuery.finishComposition();refreshSearchResults(); }
         else listener.enter();
     }
-    private void insertTextMacro(String text) {
+    void insertTextMacro(String text) {
         resetLocalEngine();
         if (searchExpanded) { searchQuery.append(text);refreshSearchResults(); }
         else listener.textMacro(text);
