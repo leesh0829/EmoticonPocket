@@ -13,3 +13,10 @@ Coverage: hidden/no-panel Korean input, language key and Linux scan122 fallback,
 Korean physical mapping is standard two-set independent of screen layouts. Native English keys/dead keys/shortcuts retained. Local search owns its input/edit keys and clipboard paste; it never forwards edits to chat. Key states reset on editor changes, language preference persists. Switching language never requests a software keyboard window.
 No dependency or storage permission changes. Tests use real EditText editing with hardware KeyEvents and physical-source metadata.
 Physical Samsung Multi Control connection/key delivery has not been verified. If the bridge intercepts the dedicated key before forwarding, rightAlt or ShiftSpace are available alternatives; actual device testing remains necessary.
+
+Public release:https://github.com/leesh0829/EmoticonPocket/releases/tag/v0.4
+GitHub Actions:https://github.com/leesh0829/EmoticonPocket/actions/runs/48212645235 attempt2 completed/success. Attempt1 hit MavenArtifactFetcher/IOException downloading API34 test artifacts; unchanged-code rerun succeeded.
+Latest-release API selects v0.4 with versionCode18. Auth-free APK/metadata/checksums downloads verified.
+Published APK SHA256:8593263e738154e6d2594a1a40652a4ba2b0f8a093d2d52836b664ec68568245
+Published APK bytes:354246
+Actual downloaded APK package/version/certificate and compiled Korean/English subtype XML verified. Size/hash match update metadata/release assets; installed0.3 can update with the same signing identity.
