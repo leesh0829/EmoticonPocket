@@ -18,3 +18,10 @@ EditorCompatibilityTest:32 passed (12 new tests). Fixture uses a real EditText a
 Existing SendCompositionTest7, CompactServiceTest7, PhysicalKeyboardTest25 passed in focused validation; full suite325 Android tests passed. Fresh independent review found no remaining important issue after the snapshot/caret corrections. No dependencies or permissions added.
 
 No physical T전화/네이버지도/Galaxy verification performed. Tests prove the reproduced compatibility conditions; reported-app behavior still requires device confirmation.
+
+Public release:https://github.com/leesh0829/EmoticonPocket/releases/tag/v0.5
+GitHub Actions:https://github.com/leesh0829/EmoticonPocket/actions/runs/48217244817 attempt1 completed/success.
+Latest-release API selects v0.5 with versionCode19. Auth-free APK/metadata/checksums downloads verified.
+Published APK SHA256:a222936b84df33b7d4d4b658616fbcc2b0dd64539c94d0764e7f4867af0889a3
+Published APK bytes:354726
+Actual downloaded APK package/version/certificate verified. Size/hash match update metadata and release assets. Signing identity matches existing0.4, allowing an in-place update with saved images/settings retained.
