@@ -15,3 +15,10 @@ The queued-key fixture dispatches actual keys to EditText through a Handler beca
 Android references consulted: developer.android.com/reference/android/view/inputmethod/InputConnection and AOSP IRemoteInputConnectionInvoker.java. No dependency/permission changes.
 
 No physical Samsung/Naver/search/note application verification performed. Regression suite verifies reproduced input-connection conditions; device-specific behavior remains to be checked after update.
+
+Public release:https://github.com/leesh0829/EmoticonPocket/releases/tag/v0.3
+GitHub Actions:https://github.com/leesh0829/EmoticonPocket/actions/runs/48204241878 attempt2 completed/success. Attempt1 failed fetching API34 test artifacts (MavenArtifactFetcher/IOException); unchanged-code rerun passed.
+Latest-release API selects v0.3; update.json versionCode17/versionName0.3.
+Published APK SHA256:dff2a585ee151942b9b6a85ab37353d9e5a68483f1625a3b3bbbadf7417b184a
+Published APK bytes:347598
+Auth-free metadata/APK/checksums downloads verified; size/hash/release asset metadata agree. Actual archive package/version and signing certificate checked; same signing identity permits updating existing0.2.
