@@ -200,7 +200,7 @@ public final class StickerKeyboard extends InputMethodService {
         if (panel == null) return;
         panel.setKoreanLanguage(physicalKeyboard.korean());
         panel.configure(type == InputType.TYPE_CLASS_NUMBER || type == InputType.TYPE_CLASS_PHONE,
-                passwordField, actionLabel(info));
+                passwordField, actionLabel(info), restarting);
         java.util.List<StickerStore.Sticker> stickers = new StickerStore(this).list();
         panel.setStickers(stickers, this::supports);
         if (passwordField) panel.setStatus("비밀번호 입력란에서는 이미지 첨부를 사용할 수 없어요.");
@@ -706,10 +706,20 @@ public final class StickerKeyboard extends InputMethodService {
         super.onComputeInsets(insets);
         if (panel != null && panel.isShown() && panel.getHeight() > 0) {
             int[] location = new int[2]; panel.getLocationInWindow(location);
-            insets.contentTopInsets = location[1];
-            insets.visibleTopInsets = location[1];
-            insets.touchableInsets = android.inputmethodservice.InputMethodService.Insets.TOUCHABLE_INSETS_VISIBLE;
-            insets.touchableRegion.setEmpty();
+            int contentHeight = panel.editorContentHeight();
+            int top = location[1] + panel.getHeight() - contentHeight;
+            // Reporting the expanded search height would resize the host editor
+            // to zero, which can make chat apps dismiss their keyboard. Reserve
+            // only the ordinary footprint while keeping the overlay touchable.
+            insets.contentTopInsets = top;
+            insets.visibleTopInsets = top;
+            if (contentHeight < panel.getHeight()) {
+                insets.touchableInsets = android.inputmethodservice.InputMethodService.Insets.TOUCHABLE_INSETS_REGION;
+                insets.touchableRegion.set(location[0], location[1], location[0] + panel.getWidth(), location[1] + panel.getHeight());
+            } else {
+                insets.touchableInsets = android.inputmethodservice.InputMethodService.Insets.TOUCHABLE_INSETS_VISIBLE;
+                insets.touchableRegion.setEmpty();
+            }
         }
     }
 

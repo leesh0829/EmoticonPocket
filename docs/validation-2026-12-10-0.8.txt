@@ -1,0 +1,19 @@
+Validated locally:2026-12-10T12:57:59.479537+00:00
+WSL native signing environment + bash scripts/verify.sh (standalone runner, GRADLE_OPTS=-Dorg.gradle.daemon=false).
+Python release packaging:2 tests passed. Android:352 tests,0 failures/errors/skipped.
+BUILD SUCCESSFUL in1m16s: testDebugUnitTest,assembleDebug,assembleRelease,release lint vital. Runner exit0.
+Signed package app.conpocket/versionCode22/versionName0.8.
+Initial local APK SHA256:3c87d9f2a32ed53b37d6ba49e1f9b186c524b751207d99a64150f2d9830c8145
+Local APK bytes:360198
+Certificate SHA256:fd1bf7498130e7c2f02282ef4bf1918aa9a072e45d89537cc1fe9fe412e9a486; same identity as0.7.
+
+Reported symptom:search button in emoticon tab flashes and messenger dismisses keyboard. No actual messenger/device reproduction claimed. Reproduced protocol defects with a real EditText and expanded IME panel:contentTopInsets and visibleTopInsets dropped from1311 to0 in a2193px window; closing before relayout also reported0. Same-editor onStartInputView(restarting=true) reset local search/query.5 valid initial failures proved these conditions; an unrelated negative assertion about password toolbar visibility was corrected to assert search/query closure only, without changing that existing toolbar behavior.
+KeyboardPanel now keeps the editor resize footprint separate from full search drawing height. It independently computes collapsed sticker-tab metrics including landscape460dp cap, number-row setting independence and user height; ordinary measurement updates the footprint after search closes. Retaining the field until relayout prevents a transient whole-window reservation while closing. StickerKeyboard reports this footprint for both content/visible insets and an explicit window-coordinate touchable region covering the expanded overlay. Ordinary/hidden keyboard behavior is unchanged; no forced show/reopen request is introduced.
+Same-editor restart preserves local query/composition and its keyboard layout; new editor/password resets still close search. New image/MIME support is refreshed normally. Queries remain local and cannot change the underlying draft.
+Android reference:https://developer.android.com/reference/android/inputmethodservice/InputMethodService.Insets (content/visible/touchable region semantics); AOSP InputMethodService doStartInput confirms same-editor restart does not finish the input view.
+
+SearchImeInsetsTest9 passed:preserved host resize/visible frame, focus/draft and local Korean query; expanded top touch region; close before relayout; remeasurement after portrait->landscape config; same-editor query/composition continuation; new/password reset; number row off plus130% height; wide landscape split with distinct search/sticker widths; constrained bottom-aligned1000px IME host with nonzero window offset and uncovered-app touch exclusion.
+Focused existing+initial search tests53 passed before final full run (Search6,StickerBrowser7,HardwareVisibility10,Landscape5,Physical25). Existing composition, popup, hardware-keyboard show/hide and content-attachment tests retained.
+Fresh read-only review found no important introduced defect; its nondefault metrics/constrained-host coverage suggestions were addressed. Rotation fixture remeasures one panel after resources change, not complete service view recreation. No actual Galaxy/messenger validation performed; device-specific behavior still needs confirmation after update.
+Two foreground validation clients ended with SIGTERM143 without a Gradle test failure report; no OOM evidence. Retried using a standalone Linux runner and single-use Gradle daemon, which completed successfully with all352 Android tests. No tests skipped/disabled or application workaround for the validation runner added.
+No dependency/permission changes. Version label, public release notes and development version policy updated.

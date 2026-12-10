@@ -57,6 +57,7 @@ final class KeyboardPanel extends LinearLayout {
     private boolean dispatchingTouch, renderPending;
     private int activeTouches;
     private KeyboardMetrics metrics;
+    private int editorHeight;
     private CursorPadMotion cursorMotion;
     private CursorPadOverlay cursorOverlay;
     private boolean cursorPadActive, swallowCursorGesture, pinMode;
@@ -100,6 +101,14 @@ final class KeyboardPanel extends LinearLayout {
         setPadding(metrics.x(15), 0, metrics.x(15), metrics.y(20));
     }
     void configure(boolean numeric, boolean password, String actionLabel) {
+        configure(numeric, password, actionLabel, false);
+    }
+    void configure(boolean numeric, boolean password, String actionLabel, boolean restarting) {
+        if (restarting && searchExpanded && !password) {
+            // The local query owns its keyboard; a same-editor restart must not
+            // replace it with the chat field's layout or discard its composition.
+            allowStickers = true; enterLabel = actionLabel; render(); return;
+        }
         searchExpanded = false; emojiTab = false; searchQuery.clear(); resetLocalEngine();
         activeTouches = 0; renderPending = false;
         swallowCursorGesture = false; pinMode = false; pinDraft.clear();
@@ -188,7 +197,19 @@ final class KeyboardPanel extends LinearLayout {
             heightSpec = MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY);
         }
         super.onMeasure(widthSpec, heightSpec);
+        if (searchExpanded && !emojiTab) {
+            // Search draws above the ordinary keyboard as an overlay. Keep the
+            // app's resize footprint equal to the collapsed sticker tab, including
+            // after rotation, without retaining stale portrait pixel dimensions.
+            int collapsedWidth = landscape ? Math.min(width > 0 ? width : metrics.width, dp(460))
+                    : (width > 0 ? width : metrics.width);
+            KeyboardMetrics collapsed = new KeyboardMetrics(collapsedWidth, viewportHeight, landscape,
+                    heightLimit, true, preferences.heightPercent(landscape));
+            editorHeight = Math.min(getMeasuredHeight(), 2 * collapsed.y(132) + collapsed.y(80)
+                    + collapsed.y(518) + collapsed.y(20));
+        } else editorHeight = getMeasuredHeight();
     }
+    int editorContentHeight() { return editorHeight > 0 ? Math.min(editorHeight, getHeight()) : getHeight(); }
     private boolean numberRow() { return preferences.enabled(KeyboardPreferences.Toggle.NUMBER_ROW); }
     private KoreanLayout.Type layoutType() { return preferences.layout(landscape()); }
     private boolean splitTyping() {
