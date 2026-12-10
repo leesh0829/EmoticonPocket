@@ -15,3 +15,10 @@ Adapted previous library UI tests to the new row-based layout using real bound c
 Fresh read-only review found no merge blocker. Its detached-cell interaction coverage concern was addressed with attached-cell gestures described above.343 Android tests include LibraryScroll6, StickerDetailPreview5, StickerRename4, PackManagement2 and FolderImport20.
 One full-suite attempt aborted in the Robolectric native runtime with JNI ClassNotFound java/nio/IntBuffer and exit134. Isolated LibraryScroll6 passed, then a fresh unchanged full-suite run passed343/343; no tests disabled/skipped and no production workaround introduced.
 No physical Galaxy gesture verification or400 high-resolution GIF memory/playback profiling performed.400-item test verifies native image layout/recycled rows with small PNGs, not a device performance benchmark.
+
+Public release:https://github.com/leesh0829/EmoticonPocket/releases/tag/v0.7
+Published verified local signed build via draft/upload3assets/publishlatest, using the same path as0.6 after the release runner's MavenHTTP429 failures. No CI test-pass claim. The tag-triggered duplicate workflow48544208492 was cancelled after publication (observed:completed/cancelled); release workflow source unchanged.
+Reran signed assembleRelease after committing source5717ca8e42ff4fcb9bbbb19c9d850b8d6513d9c5 (3s,3 changed tasks) and regenerated assets, so APK VCS metadata identifies the tested committed source. Tag v0.7 points to that exact commit. Application source unchanged since the full345-test verification.
+Published APK SHA256:5f702894b6164db8676f4d94fc533b9723f838991824c3b9dc65180919dc100d
+Published APK bytes:359626
+Latest-release API selects v0.7/versionCode21. Auth-free APK/update.json/checksums downloads verified. Actual downloaded package/version/signing identity and embedded VCS source verified. Hash/size match all release assets and metadata. Existing0.6 updates in place with the same signing identity.
