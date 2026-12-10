@@ -17,3 +17,10 @@ Focused existing+initial search tests53 passed before final full run (Search6,St
 Fresh read-only review found no important introduced defect; its nondefault metrics/constrained-host coverage suggestions were addressed. Rotation fixture remeasures one panel after resources change, not complete service view recreation. No actual Galaxy/messenger validation performed; device-specific behavior still needs confirmation after update.
 Two foreground validation clients ended with SIGTERM143 without a Gradle test failure report; no OOM evidence. Retried using a standalone Linux runner and single-use Gradle daemon, which completed successfully with all352 Android tests. No tests skipped/disabled or application workaround for the validation runner added.
 No dependency/permission changes. Version label, public release notes and development version policy updated.
+
+Public release:https://github.com/leesh0829/EmoticonPocket/releases/tag/v0.8
+Published locally verified signed build via draft/upload3assets/publishlatest, continuing the publication path used after the release runner's MavenHTTP429 failure in0.6. No CI test-pass claim. Tag-triggered duplicate workflow48551362020 was cancelled after publication (observed:completed/cancelled); workflow source unchanged.
+Reran signed assembleRelease after committing source2cc4de91bc4181d7498b9110b3f985208d13f08d (2s,3 changed tasks) and regenerated release assets. APK VCS metadata identifies that tested committed source and tagv0.8 points to it. No application source change since full354-test verification.
+Published APK SHA256:4073c3179a6b4bd7e727608b25b29bbaded9ee102138bbbcd2e6ff922667f00a
+Published APK bytes:360198
+Latest-release API selects v0.8/versionCode22. Auth-free APK/update.json/checksums downloads verified. Actual downloaded package/version/certificate and embedded VCS source verified. Hash/size match all metadata/release assets; existing0.7 updates in place with the same signing identity.
