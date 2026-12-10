@@ -13,3 +13,12 @@ No new dependency or permission. Version0.9/code23, footer, public release notes
 Full signed scripts/verify.sh completed with exit0. Python packaging2 tests and Android361 tests passed,0 failures/errors/skipped. Debug/release APK and release lint vital passed. This full run preceded the final two-line reference cleanup; the related search/browser/insets/emoji suites and both APKs are revalidated after that cleanup.
 
 Final reference cleanup validation:29 tests passed (SearchTypingPerformance9,StickerBrowser7,SearchImeInsets9,EmojiPicker4),0 failures/errors/skipped. Both APKs and release lint vital passed; runner exit0,48s. No remaining application source changes.
+
+Public release:https://github.com/leesh0829/EmoticonPocket/releases/tag/v0.9
+Source commit/tag:337a77a4bd9fe9ded5c2901a6d6c29c27a95dd07 /v0.9. Signed assembleRelease rebuilt after commit to embed the verified source revision (8s;3 changed tasks), then release assets regenerated. No source change since final validation.
+Public APK SHA256:7bd25dbd749e801fd685116186aad3620135c52c9431f414c6e54df7f50d404a
+Public APK bytes:363142
+Signing certificate SHA256:fd1bf7498130e7c2f02282ef4bf1918aa9a072e45d89537cc1fe9fe412e9a486; same identity as0.8.
+Auth-free public APK/update.json/checksums downloads verified; actual APK package/versionCode23/versionName0.9/certificate/hash/size match the latest-release update manifest. Embedded public APK VCS source and tag target verified. Published a draft with3 assets before marking latest. This is a locally verified release, not a CI pass claim.
+Tag-triggered duplicate release workflow cancellation requested:[48562137901]. Workflow source unchanged.
+Actual Galaxy typing latency/frame times and messenger behavior remain unprofiled; no physical-device validation claimed.
