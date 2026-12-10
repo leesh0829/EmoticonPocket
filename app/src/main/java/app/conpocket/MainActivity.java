@@ -24,7 +24,7 @@ import android.widget.ArrayAdapter;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.Spinner;
-import android.widget.GridView;
+import android.widget.ListView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -53,7 +53,8 @@ public final class MainActivity extends Activity {
     private List<StickerPackStore.Pack> visiblePacks = new ArrayList<>();
     private String selectedPack = StickerPackStore.DEFAULT;
     private boolean refreshing;
-    private GridView grid;
+    private ListView library;
+    private StickerRowsAdapter libraryAdapter;
     private TextView count;
     private TextView status;
     private Button importButton;
@@ -68,13 +69,20 @@ public final class MainActivity extends Activity {
         imports = retained instanceof ImportSession session ? session : new ImportSession();
         if (retained != null && savedInstanceState != null) shownImportGeneration = savedInstanceState.getInt("shown_import", 0);
         if (savedInstanceState != null) selectedPack = savedInstanceState.getString("selected_pack", StickerPackStore.DEFAULT);
-        LinearLayout root = Ui.column(this, 20);
-        root.setOnApplyWindowInsetsListener((view, insets) -> {
-            int p = Ui.dp(this, 20);
-            view.setPadding(p + insets.getSystemWindowInsetLeft(), p + insets.getSystemWindowInsetTop(),
-                    p + insets.getSystemWindowInsetRight(), p + insets.getSystemWindowInsetBottom());
+        library = new ListView(this);
+        library.setId(android.R.id.list);
+        library.setContentDescription("이모티콘 보관함 전체 스크롤");
+        library.setBackgroundColor(Ui.BACKGROUND);
+        library.setDivider(null); library.setDividerHeight(0); library.setItemsCanFocus(true);
+        library.setOnApplyWindowInsetsListener((view, insets) -> {
+            view.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
+                    insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
             return insets;
         });
+        library.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
+            if (libraryAdapter != null) libraryAdapter.resize(right - left - library.getPaddingLeft() - library.getPaddingRight());
+        });
+        LinearLayout root = Ui.column(this, 20);
         root.addView(Ui.text(this, "이모티콘포켓", 30, true));
         TextView subtitle = Ui.text(this, "내 이모티콘을 채팅 가까이에.", 15, false);
         subtitle.setTextColor(Ui.MUTED);
@@ -128,26 +136,15 @@ public final class MainActivity extends Activity {
         status.setTextColor(Ui.MUTED);
         root.addView(status);
 
-        grid = Ui.grid(this);
-        root.addView(grid, new LinearLayout.LayoutParams(-1, 0, 1f));
-        TextView empty = Ui.text(this, "아직 주머니가 비었어요.\n자주 쓰는 짤과 이모티콘을 등록해 보세요.", 16, false);
-        empty.setGravity(Gravity.CENTER);
-        empty.setTextColor(Ui.MUTED);
-        root.addView(empty, new LinearLayout.LayoutParams(-1, 0, 1f));
-        grid.setEmptyView(empty);
-        grid.setOnItemClickListener((parent, view, position, id) ->
-                preview((StickerStore.Sticker) parent.getItemAtPosition(position)));
-        grid.setOnItemLongClickListener((parent, view, position, id) -> {
-            StickerStore.Sticker sticker = (StickerStore.Sticker) parent.getItemAtPosition(position);
-            stickerActions(sticker);
-            return true;
-        });
-        TextView footer = Ui.text(this, "탭해서 미리보기 · 길게 눌러 이름·묶음 관리\n키보드 상단 이모티콘 아이콘에서 첨부할 수 있어요. · v0.6 · 업데이트 확인", 11, false);
+        library.addHeaderView(root, null, false);
+        TextView footer = Ui.text(this, "탭해서 미리보기 · 길게 눌러 이름·묶음 관리\n키보드 상단 이모티콘 아이콘에서 첨부할 수 있어요. · v0.7 · 업데이트 확인", 11, false);
         footer.setTextColor(Ui.MUTED);
         footer.setContentDescription("앱 버전 및 업데이트 확인");
         footer.setOnClickListener(view -> startActivity(new Intent(this, AppUpdateActivity.class)));
-        root.addView(footer);
-        setContentView(root);
+        LinearLayout bottom = Ui.column(this, 20);
+        bottom.addView(footer);
+        library.addFooterView(bottom, null, false);
+        setContentView(library);
     }
 
     @Override protected void onResume() {
@@ -210,7 +207,9 @@ public final class MainActivity extends Activity {
         packPicker.setSelection(selected);
         List<StickerStore.Sticker> stickers = packs.members(selectedPack, all);
         count.setText(visiblePacks.get(selected).title + "  " + stickers.size() + " / 전체 " + all.size());
-        grid.setAdapter(new Ui.StickerAdapter(this, stickers, sticker -> true));
+        libraryAdapter = new StickerRowsAdapter(this, stickers, this::preview, this::stickerActions);
+        libraryAdapter.resize(library.getWidth() - library.getPaddingLeft() - library.getPaddingRight());
+        library.setAdapter(libraryAdapter);
         refreshing = false;
     }
 

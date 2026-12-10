@@ -1,0 +1,17 @@
+Validated locally:2026-12-10T12:17:15.982781+00:00
+WSL native signing environment + bash scripts/verify.sh.
+Python release packaging:2 tests passed. Android:343 tests,0 failures/errors/skipped.
+BUILD SUCCESSFUL in1m20s: testDebugUnitTest,assembleDebug,assembleRelease,release lint vital.
+Signed package app.conpocket/versionCode21/versionName0.7.
+Initial local APK SHA256:fd7f0e17dc3982eba20356ca50a57e6540631f37178f0fffd44f1f56779c7b68
+Local APK bytes:359626
+Certificate SHA256:fd1bf7498130e7c2f02282ef4bf1918aa9a072e45d89537cc1fe9fe412e9a486; same identity as0.6.
+
+User requirement:dragging should scroll all app/library items vertically, instead of only a narrow bottom image grid. Root cause:MainActivity fixed all controls above a GridView with weight1, leaving only the remaining screen height for scrolling. Replaced it with one full-window native ListView:existing controls/count/status as a scrolling header, recycled image rows, and the scrolling version/update footer. Window insets belong to the list; header/rows/footer retain horizontal content padding. Empty collections also have a scrollable placeholder, so short landscape windows can reach all content.
+StickerRowsAdapter reuses Ui.StickerAdapter cells, chooses columns for available width, recycles rows, and clears previews from removed placeholder/resized cells. Each real cell owns preview/manage handlers and its current sticker. No nested scrolling, expanded400-item measurement, image eager rendering, new dependency, permission or keyboard change.
+
+LibraryScrollTest:6 passed. First3 tests all failed on the old fixed-header layout. Coverage includes actual MotionEvent drag starting on a header button (no accidental folder launch),400 PNG items with bounded attached rows and reachable footer, landscape/empty reachability, drag over attached image without preview, actual tap after row recycling with current unique sticker identity, and actual long-press after scrolling opening that sticker's management actions.
+Adapted previous library UI tests to the new row-based layout using real bound cells; retained original preview GIF playback/close, selection position, rename, pack movement and folder-import assertions. One test needed the native layout frame to run after replacing the adapter before locating header buttons. A new preview assertion was corrected to use the actual prefixed accessibility description; the real touch had already opened its dialog correctly.
+Fresh read-only review found no merge blocker. Its detached-cell interaction coverage concern was addressed with attached-cell gestures described above.343 Android tests include LibraryScroll6, StickerDetailPreview5, StickerRename4, PackManagement2 and FolderImport20.
+One full-suite attempt aborted in the Robolectric native runtime with JNI ClassNotFound java/nio/IntBuffer and exit134. Isolated LibraryScroll6 passed, then a fresh unchanged full-suite run passed343/343; no tests disabled/skipped and no production workaround introduced.
+No physical Galaxy gesture verification or400 high-resolution GIF memory/playback profiling performed.400-item test verifies native image layout/recycled rows with small PNGs, not a device performance benchmark.

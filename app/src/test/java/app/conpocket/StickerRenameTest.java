@@ -8,7 +8,6 @@ import android.os.Looper;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.EditText;
-import android.widget.GridView;
 import android.widget.TextView;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -68,7 +67,7 @@ public class StickerRenameTest {
         };
         for (String[] name : names) {
             StickerStore.Sticker original = image(name[0]);
-            MainActivity activity = Robolectric.buildActivity(MainActivity.class).setup().get();
+            MainActivity activity = Robolectric.buildActivity(MainActivity.class).setup().visible().get();
             EditText input = openStickerRename(activity);
             assertEquals(name[0], name[1], input.getText().toString());
             ShadowAlertDialog.getLatestAlertDialog().getButton(AlertDialog.BUTTON_NEGATIVE).performClick();
@@ -79,7 +78,7 @@ public class StickerRenameTest {
 
     @Test public void suffixWithoutANameOffersAnEditableNonemptyFallback() throws Exception {
         image(".PNG");
-        MainActivity activity = Robolectric.buildActivity(MainActivity.class).setup().get();
+        MainActivity activity = Robolectric.buildActivity(MainActivity.class).setup().visible().get();
         EditText input = openStickerRename(activity);
         assertEquals("이모티콘", input.getText().toString());
         ShadowAlertDialog.getLatestAlertDialog().getButton(AlertDialog.BUTTON_POSITIVE).performClick();
@@ -90,7 +89,7 @@ public class StickerRenameTest {
         Context context = RuntimeEnvironment.getApplication();
         StickerPackStore packs = new StickerPackStore(context);
         packs.rename(StickerPackStore.DEFAULT, "pack.png");
-        MainActivity activity = Robolectric.buildActivity(MainActivity.class).setup().get();
+        MainActivity activity = Robolectric.buildActivity(MainActivity.class).setup().visible().get();
         View manage = findText(activity.getWindow().getDecorView(), "묶음 관리");
         assertNotNull(manage);
         manage.performClick();
@@ -116,9 +115,7 @@ public class StickerRenameTest {
     }
 
     private EditText openStickerRename(MainActivity activity) {
-        GridView grid = findType(activity.getWindow().getDecorView(), GridView.class);
-        assertNotNull(grid);
-        assertTrue(grid.getOnItemLongClickListener().onItemLongClick(grid, null, 0, 0));
+        assertTrue(LibraryTestSupport.cell(activity, LibraryTestSupport.items(activity).get(0)).performLongClick());
         ShadowAlertDialog.getLatestAlertDialog().getListView().performItemClick(null, 0, 0);
         Shadows.shadowOf(Looper.getMainLooper()).idle();
         EditText input = findType(ShadowAlertDialog.getLatestAlertDialog().getWindow().getDecorView(), EditText.class);

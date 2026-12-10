@@ -6,7 +6,6 @@ import android.os.Looper;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.EditText;
-import android.widget.GridView;
 import android.widget.TextView;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -46,7 +45,7 @@ public class PackManagementTest {
         File directory = new File(context.getFilesDir(), "stickers"); directory.mkdirs();
         File first = new File(directory, "11111111-1111-1111-1111-111111111111.png"); first.createNewFile();
         File second = new File(directory, "22222222-2222-2222-2222-222222222222.gif"); second.createNewFile();
-        MainActivity activity = Robolectric.buildActivity(MainActivity.class).setup().get();
+        MainActivity activity = Robolectric.buildActivity(MainActivity.class).setup().visible().get();
         View root = activity.getWindow().getDecorView();
         View create = find(root, "+ 묶음"); assertNotNull(create); create.performClick();
         Shadows.shadowOf(Looper.getMainLooper()).idle();
@@ -54,6 +53,7 @@ public class PackManagementTest {
         EditText title = findType(dialog.getWindow().getDecorView(), EditText.class);
         assertNotNull(title); title.setText("고양이");
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
         StickerPackStore store = new StickerPackStore(activity);
         assertEquals("고양이", store.listPacks(new StickerStore(activity).list()).get(1).title);
         View assign = find(root, "여러 이모티콘 이동"); assertNotNull(assign); assign.performClick();
@@ -68,15 +68,14 @@ public class PackManagementTest {
         String id = store.listPacks(new StickerStore(activity).list()).get(1).id;
         assertEquals(id, store.packFor(first.getName()));
         assertEquals(id, store.packFor(second.getName()));
-        assertEquals(2, findType(root, GridView.class).getAdapter().getCount());
+        assertEquals(2, LibraryTestSupport.items(activity).size());
     }
     @Test public void longPressOpensManagementActionsWithoutDeletingImage() throws Exception {
         Context context = RuntimeEnvironment.getApplication();
         File directory = new File(context.getFilesDir(), "stickers"); directory.mkdirs();
         File image = new File(directory, "33333333-3333-3333-3333-333333333333.png"); image.createNewFile();
-        MainActivity activity = Robolectric.buildActivity(MainActivity.class).setup().get();
-        GridView grid = findType(activity.getWindow().getDecorView(), GridView.class); assertNotNull(grid);
-        grid.getOnItemLongClickListener().onItemLongClick(grid, null, 0, 0);
+        MainActivity activity = Robolectric.buildActivity(MainActivity.class).setup().visible().get();
+        assertTrue(LibraryTestSupport.cell(activity, LibraryTestSupport.items(activity).get(0)).performLongClick());
         AlertDialog dialog = ShadowAlertDialog.getLatestAlertDialog();
         assertEquals(4, dialog.getListView().getAdapter().getCount());
         assertEquals("이름 바꾸기", dialog.getListView().getAdapter().getItem(0));

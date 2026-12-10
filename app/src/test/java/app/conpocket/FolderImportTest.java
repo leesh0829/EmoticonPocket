@@ -20,7 +20,6 @@ import android.provider.DocumentsContract.Document;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
-import android.widget.GridView;
 import android.widget.Spinner;
 import android.widget.TextView;
 import java.io.File;
@@ -101,7 +100,7 @@ public class FolderImportTest {
                     Files.readAllBytes(sticker.file.toPath()));
         }
         assertTrue(String.valueOf(findType(activity, Spinner.class).getSelectedItem()).startsWith("알파벳"));
-        assertEquals(2, findType(activity, GridView.class).getCount());
+        assertEquals(2, LibraryTestSupport.items(activity).size());
     }
 
     @Test public void mixedFilesSkipDirectoriesAndKeepGoodImagesWhenAnotherImageIsBroken() throws Exception {
@@ -389,7 +388,7 @@ public class FolderImportTest {
         catch (InvocationTargetException exception) { throw exception.getCause(); }
     }
 
-    private MainActivity start() { controller = Robolectric.buildActivity(MainActivity.class).setup(); return controller.get(); }
+    private MainActivity start() { controller = Robolectric.buildActivity(MainActivity.class).setup().visible(); return controller.get(); }
     private Button folderButton(MainActivity activity) {
         View button = find(activity.getWindow().getDecorView(), "폴더로 묶음 등록");
         assertNotNull("Folder selection must be available without individual file selection", button);

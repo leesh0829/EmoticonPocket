@@ -10,7 +10,7 @@ import android.os.Looper;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
-import android.widget.GridView;
+import android.widget.ListView;
 import android.widget.ImageView;
 import android.widget.ListAdapter;
 import org.junit.Test;
@@ -46,7 +46,7 @@ public class StickerDetailPreviewTest {
         StickerStore.Sticker sticker = picture(1600, 800, ".png");
         byte[] original = Files.readAllBytes(sticker.file.toPath());
         MainActivity activity = Robolectric.buildActivity(MainActivity.class).setup().visible().get();
-        GridView grid = findType(activity.getWindow().getDecorView(), GridView.class);
+        ListView grid = LibraryTestSupport.list(activity);
         ListAdapter adapter = grid.getAdapter();
         int firstVisible = grid.getFirstVisiblePosition();
 
@@ -131,13 +131,13 @@ public class StickerDetailPreviewTest {
     @Test public void closingThePreviewPreservesAScrolledCollection() throws Exception {
         for (int i = 0; i < 30; i++) picture(8, 8, ".png");
         MainActivity activity = Robolectric.buildActivity(MainActivity.class).setup().visible().get();
-        GridView grid = findType(activity.getWindow().getDecorView(), GridView.class);
-        grid.setSelection(24);
+        ListView grid = LibraryTestSupport.list(activity);
+        grid.setSelection(grid.getCount() - 2);
         Shadows.shadowOf(Looper.getMainLooper()).idle();
         assertTrue("The fixture must scroll before opening a preview", grid.getFirstVisiblePosition() > 0);
         int firstVisible = grid.getFirstVisiblePosition();
         ListAdapter adapter = grid.getAdapter();
-        StickerStore.Sticker sticker = (StickerStore.Sticker) grid.getItemAtPosition(24);
+        StickerStore.Sticker sticker = LibraryTestSupport.items(activity).get(24);
         Dialog dialog = tap(activity, sticker);
         findDescription(dialog.getWindow().getDecorView(), "미리보기 닫기").performClick();
         Shadows.shadowOf(Looper.getMainLooper()).idle();
@@ -147,14 +147,9 @@ public class StickerDetailPreviewTest {
     }
 
     private Dialog tap(MainActivity activity, StickerStore.Sticker sticker) {
-        GridView grid = findType(activity.getWindow().getDecorView(), GridView.class);
+        ListView grid = LibraryTestSupport.list(activity);
         assertNotNull(grid);
-        int position = -1;
-        for (int i = 0; i < grid.getCount(); i++) {
-            if (((StickerStore.Sticker) grid.getItemAtPosition(i)).file.equals(sticker.file)) position = i;
-        }
-        assertTrue(position >= 0);
-        grid.performItemClick(null, position, position);
+        LibraryTestSupport.cell(activity, sticker).performClick();
         Dialog dialog = ShadowDialog.getLatestDialog();
         assertNotNull("A sticker tap opens a floating preview", dialog);
         assertTrue(dialog.isShowing());
