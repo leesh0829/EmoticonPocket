@@ -12,6 +12,8 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.HashSet;
+import java.util.Set;
 
 /** Copies selected documents into app storage before publishing their pack metadata. */
 final class FolderImporter {
@@ -23,6 +25,7 @@ final class FolderImporter {
         final String id, name;
         Entry(String id, String name) { this.id = id; this.name = name; }
     }
+    private static final Object IMPORTS = new Object();
     private final ContentResolver resolver;
     private final StickerStore store;
     private final StickerPackStore packs;
@@ -62,9 +65,12 @@ final class FolderImporter {
             }
             entries.sort(Comparator.comparing((Entry entry) -> entry.name, String.CASE_INSENSITIVE_ORDER).thenComparing(entry -> entry.id));
             List<Uri> uris = new ArrayList<>();
-            for (Entry entry : entries) uris.add(DocumentsContract.buildDocumentUriUsingTree(tree, entry.id));
+            List<String> originalNames = new ArrayList<>();
+            for (Entry entry : entries) {
+                uris.add(DocumentsContract.buildDocumentUriUsingTree(tree, entry.id)); originalNames.add(entry.name);
+            }
             if (uris.isEmpty()) return new Result(null, "폴더 안에 등록할 이미지가 없어요." + (skipped > 0 ? " · " + skipped + "개 제외" : ""));
-            return copy(uris, title.trim(), skipped);
+            return copy(uris, title.trim(), skipped, originalNames);
         } catch (SecurityException exception) {
             throw new IOException("폴더 접근 권한이 없어요. 폴더를 다시 선택해 주세요.", exception);
         } catch (IllegalArgumentException exception) {
@@ -72,23 +78,54 @@ final class FolderImporter {
         }
     }
 
-    Result importImages(List<Uri> uris) throws IOException { return copy(uris, null, 0); }
+    Result importImages(List<Uri> uris) throws IOException { return copy(uris, null, 0, null); }
 
-    private Result copy(List<Uri> uris, String title, int skipped) throws IOException {
+    private Result copy(List<Uri> uris, String title, int skipped, List<String> originalNames) throws IOException {
+        synchronized (IMPORTS) { return copyIntoPack(uris, title, skipped, originalNames); }
+    }
+
+    private Result copyIntoPack(List<Uri> uris, String title, int skipped, List<String> originalNames) throws IOException {
+        List<StickerStore.Sticker> all = store.list();
+        String destination = title == null ? StickerPackStore.DEFAULT : null;
+        if (title != null) {
+            for (StickerPackStore.Pack pack : packs.listPacks(all)) {
+                if (title.equals(pack.title)) { destination = pack.id; break; }
+            }
+        }
+        List<StickerStore.Sticker> members = destination == null ? new ArrayList<>() : packs.members(destination, all);
+        int available = Math.max(0, StickerPackStore.MAX_COUNT - members.size());
+        Set<String> registeredNames = new HashSet<>();
+        if (title != null) for (StickerStore.Sticker sticker : members) {
+            String name = store.sourceName(sticker);
+            if (!name.isEmpty()) registeredNames.add(name);
+        }
         List<StickerStore.Sticker> copied = new ArrayList<>();
+        int duplicates = 0, failed = 0;
         String reason = "";
-        for (Uri uri : uris) {
-            try { copied.add(store.importUri(uri)); }
-            catch (IOException | RuntimeException exception) {
+        for (int index = 0; index < uris.size(); index++) {
+            Uri uri = uris.get(index);
+            String name = title == null ? "" : originalNames.get(index);
+            if (!name.isEmpty() && registeredNames.contains(name)) { duplicates++; continue; }
+            if (copied.size() >= available) {
+                failed++; if (reason.isEmpty()) reason = StickerPackStore.CAPACITY_MESSAGE;
+                continue;
+            }
+            try {
+                StickerStore.Sticker sticker = title == null ? store.importUri(uri) : store.importUri(uri, name);
+                copied.add(sticker);
+                if (!name.isEmpty()) registeredNames.add(name);
+            } catch (IOException | RuntimeException exception) {
+                failed++;
                 if (reason.isEmpty()) reason = exception.getMessage() == null ? "읽을 수 없는 이미지가 있어요." : exception.getMessage();
             }
         }
-        String packId = copied.isEmpty() ? null : StickerPackStore.DEFAULT;
-        if (title != null && !copied.isEmpty()) {
+        String packId = copied.isEmpty() && duplicates == 0 ? null : destination;
+        if (!copied.isEmpty()) {
             try {
                 List<String> files = new ArrayList<>();
                 for (StickerStore.Sticker sticker : copied) files.add(sticker.file.getName());
-                packId = packs.create(title, files);
+                if (destination == null) packId = packs.create(title, files);
+                else { packs.assign(destination, files); packId = destination; }
             } catch (RuntimeException exception) {
                 IOException failure = new IOException("이모티콘 묶음을 저장하지 못했어요. 다시 시도해 주세요.", exception);
                 for (StickerStore.Sticker sticker : copied) {
@@ -97,8 +134,8 @@ final class FolderImporter {
                 throw failure;
             }
         }
-        int failed = uris.size() - copied.size();
         String message = (title == null ? "" : title + " · ") + copied.size() + "개 등록";
+        if (duplicates > 0) message += " · " + duplicates + "개 중복 건너뜀";
         if (failed > 0) message += " · " + failed + "개 실패";
         if (skipped > 0) message += " · " + skipped + "개 제외";
         if (!reason.isEmpty()) message += "\n" + reason;

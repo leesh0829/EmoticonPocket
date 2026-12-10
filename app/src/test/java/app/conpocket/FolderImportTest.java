@@ -144,19 +144,147 @@ public class FolderImportTest {
         assertEquals(1, new StickerPackStore(context).listPacks(new StickerStore(context).list()).size());
     }
 
-    @Test public void remainingCapacityImportsOnlyAvailableSlotsAndReportsFailures() throws Exception {
-        File fixture = provider.png("first.png", "image/png");
-        provider.gif("second.gif"); provider.gif("third.gif");
-        File directory = new File(context.getFilesDir(), "stickers"); assertTrue(directory.mkdirs());
-        for (int i = 0; i < 99; i++) Files.copy(fixture.toPath(), new File(directory, "existing" + i + ".png").toPath());
-        MainActivity activity = start(); selectFolder(activity);
-        await(() -> folderButton(activity).isEnabled());
+    private List<String> existingImages(int count) throws Exception {
+        File directory = new File(context.getFilesDir(), "stickers"); directory.mkdirs();
+        List<String> files = new ArrayList<>();
+        SharedPreferences.Editor names = context.getSharedPreferences("sticker_names", Context.MODE_PRIVATE).edit();
+        for (int i = 0; i < count; i++) {
+            String file = java.util.UUID.randomUUID() + ".png";
+            Files.write(new File(directory, file).toPath(), new byte[]{1}); files.add(file);
+            names.putString(file, "existing" + i + ".png");
+        }
+        names.commit(); return files;
+    }
+
+    @Test public void folderAllows400PerPackEvenWhenOtherPacksAlreadyContainImages() throws Exception {
+        existingImages(5);
+        File fixture = provider.png("image0.png", "image/png");
+        for (int i = 1; i <= 400; i++) provider.entries.add(new FolderProvider.Entry(
+                "item" + i, "image" + i + ".png", "image/png", fixture));
+        FolderImporter.Result result = new FolderImporter(context).importFolder(TREE);
         StickerStore store = new StickerStore(context); StickerPackStore packs = new StickerPackStore(context);
-        assertEquals(100, store.list().size());
-        String id = packs.listPacks(store.list()).get(1).id;
-        assertEquals(1, packs.members(id, store.list()).size());
-        assertTrue(allText(activity).contains("2개 실패"));
-        assertTrue(allText(activity).contains("100개"));
+        assertEquals(405, store.list().size()); assertEquals(400, packs.members(result.packId, store.list()).size());
+        assertTrue(result.message, result.message.contains("1개 실패"));
+        assertTrue(result.message, result.message.contains("400개"));
+    }
+
+    @Test public void existingPackCapacityImportsOnlyRemainingSlots() throws Exception {
+        StickerPackStore packs = new StickerPackStore(context);
+        String pack = packs.create("알파벳", existingImages(399));
+        provider.png("first.png", "image/png"); provider.gif("second.gif");
+        FolderImporter.Result result = new FolderImporter(context).importFolder(TREE);
+        assertEquals(pack, result.packId);
+        assertEquals(400, packs.members(pack, new StickerStore(context).list()).size());
+        assertEquals(2, packs.listPacks(new StickerStore(context).list()).size());
+        assertTrue(result.message.contains("1개 실패"));
+    }
+
+    @Test public void repeatedFolderImportSkipsRegisteredNamesAndAppendsOnlyNewImages() throws Exception {
+        provider.png("A.png", "image/png"); provider.gif("B.gif");
+        FolderImporter.Result first = new FolderImporter(context).importFolder(TREE);
+        StickerStore store = new StickerStore(context);
+        store.rename(store.list().get(0), "표시 이름 변경");
+        provider.png("C.png", "image/png");
+        FolderImporter.Result second = new FolderImporter(context).importFolder(TREE);
+        assertEquals(first.packId, second.packId); assertEquals(3, store.list().size());
+        assertEquals(2, new StickerPackStore(context).listPacks(store.list()).size());
+        assertTrue(second.message, second.message.contains("2개 중복"));
+        assertTrue(second.message, second.message.contains("1개 등록"));
+        FolderImporter.Result again = new FolderImporter(context).importFolder(TREE);
+        assertEquals(first.packId, again.packId); assertEquals(3, store.list().size());
+        assertTrue(again.message.contains("3개 중복"));
+    }
+
+    @Test public void renamingLegacyStickerAfterUpgradeKeepsItsOriginalFilenameForDuplicateChecks() throws Exception {
+        provider.png("A.png", "image/png");
+        new FolderImporter(context).importFolder(TREE);
+        StickerStore store = new StickerStore(context); StickerStore.Sticker sticker = store.list().get(0);
+        context.getSharedPreferences("sticker_names", Context.MODE_PRIVATE).edit()
+                .remove("source:" + sticker.file.getName()).commit();
+        store.rename(sticker, "표시 이름 변경");
+        FolderImporter.Result result = new FolderImporter(context).importFolder(TREE);
+        assertEquals(1, store.list().size()); assertTrue(result.message.contains("1개 중복"));
+    }
+
+    @Test public void folderListingFilenamesRemainUsableWhenDocumentNameQueriesAreUnavailable() throws Exception {
+        provider.png("A.png", "image/png"); provider.png("B.png", "image/png");
+        provider.hideDocumentNames = true;
+        FolderImporter.Result first = new FolderImporter(context).importFolder(TREE);
+        FolderImporter.Result retry = new FolderImporter(context).importFolder(TREE);
+        assertEquals(first.packId, retry.packId); assertEquals(2, new StickerStore(context).list().size());
+        assertTrue(retry.message, retry.message.contains("2개 중복"));
+        assertTrue(new StickerStore(context).list().stream().anyMatch(sticker -> sticker.name.equals("A.png")));
+    }
+
+    @Test public void knownOriginalFilenameCanEqualTheGenericDisplayLabel() throws Exception {
+        provider.png("이모티콘", "image/png");
+        String id = new FolderImporter(context).importFolder(TREE).packId;
+        FolderImporter.Result retry = new FolderImporter(context).importFolder(TREE);
+        assertEquals(id, retry.packId); assertEquals(1, new StickerStore(context).list().size());
+        assertTrue(retry.message.contains("1개 중복"));
+    }
+
+    @Test public void sameFilenameInAnotherPackIsAllowedAndDeletedImagesCanBeRegisteredAgain() throws Exception {
+        provider.png("A.png", "image/png");
+        StickerStore store = new StickerStore(context);
+        StickerStore.Sticker existing = store.importUri(DocumentsContract.buildDocumentUriUsingTree(TREE, "item0"));
+        StickerPackStore packs = new StickerPackStore(context);
+        packs.create("다른 묶음", List.of(existing.file.getName()));
+        FolderImporter.Result result = new FolderImporter(context).importFolder(TREE);
+        assertEquals(2, store.list().size()); assertEquals(1, packs.members(result.packId, store.list()).size());
+        store.delete(packs.members(result.packId, store.list()).get(0));
+        FolderImporter.Result retry = new FolderImporter(context).importFolder(TREE);
+        assertEquals(result.packId, retry.packId); assertEquals(2, store.list().size());
+    }
+
+    @Test public void duplicateNamesWithinFolderAreSkippedButFailedFilesDoNotReserveTheirName() throws Exception {
+        provider.raw("A.png", "image/png", new byte[]{1});
+        provider.png("A.png", "image/png"); provider.png("A.png", "image/png");
+        FolderImporter.Result result = new FolderImporter(context).importFolder(TREE);
+        assertEquals(1, new StickerStore(context).list().size());
+        assertTrue(result.message, result.message.contains("1개 실패"));
+        assertTrue(result.message, result.message.contains("1개 중복"));
+    }
+
+    @Test public void individualImageImportUsesDefaultPackCapacityRatherThanGlobalCount() throws Exception {
+        List<String> existing = existingImages(399);
+        provider.png("A.png", "image/png"); provider.gif("B.gif");
+        List<Uri> selected = List.of(DocumentsContract.buildDocumentUriUsingTree(TREE, "item0"),
+                DocumentsContract.buildDocumentUriUsingTree(TREE, "item1"));
+        FolderImporter.Result first = new FolderImporter(context).importImages(selected);
+        assertEquals(400, new StickerStore(context).list().size()); assertTrue(first.message.contains("1개 실패"));
+        new StickerPackStore(context).create("다른 묶음", existing);
+        new FolderImporter(context).importImages(selected);
+        assertEquals(402, new StickerStore(context).list().size());
+        assertEquals(3, new StickerPackStore(context).members(StickerPackStore.DEFAULT, new StickerStore(context).list()).size());
+    }
+
+    @Test public void fullPackStillReportsDuplicatesSeparatelyFromCapacityFailures() throws Exception {
+        StickerPackStore packs = new StickerPackStore(context);
+        String id = packs.create("알파벳", existingImages(400));
+        provider.png("existing0.png", "image/png"); provider.gif("new.gif");
+        FolderImporter.Result result = new FolderImporter(context).importFolder(TREE);
+        assertEquals(id, result.packId); assertEquals(400, new StickerStore(context).list().size());
+        assertTrue(result.message, result.message.contains("1개 중복"));
+        assertTrue(result.message, result.message.contains("1개 실패"));
+    }
+
+    @Test public void failedAppendMetadataCommitRetainsExistingImagesAndAllowsRetry() throws Exception {
+        provider.png("A.png", "image/png");
+        String id = new FolderImporter(context).importFolder(TREE).packId;
+        StickerStore store = new StickerStore(context); StickerStore.Sticker original = store.list().get(0);
+        provider.gif("B.gif"); AtomicBoolean failOnce = new AtomicBoolean(true);
+        Context failing = packContext(editor -> (SharedPreferences.Editor) Proxy.newProxyInstance(
+                getClass().getClassLoader(), new Class<?>[]{SharedPreferences.Editor.class}, (proxy, method, args) -> {
+                    Object value = invoke(editor, method, args);
+                    if (method.getName().equals("commit") && failOnce.getAndSet(false)) return false;
+                    return value instanceof SharedPreferences.Editor ? proxy : value;
+                }));
+        assertThrows(java.io.IOException.class, () -> new FolderImporter(failing).importFolder(TREE));
+        assertEquals(1, store.list().size()); assertTrue(original.file.exists());
+        assertEquals(id, new StickerPackStore(context).packFor(original.file.getName()));
+        assertEquals(id, new FolderImporter(context).importFolder(TREE).packId);
+        assertEquals(2, store.list().size());
     }
 
     @Test public void cancellationDoesNotCreatePackOrDisableImports() {
@@ -307,7 +435,7 @@ public class FolderImportTest {
     public static class FolderProvider extends ContentProvider {
         final List<Entry> entries = new ArrayList<>();
         final CountDownLatch entered = new CountDownLatch(1), release = new CountDownLatch(1);
-        volatile boolean denied, loading, block;
+        volatile boolean denied, loading, block, hideDocumentNames;
         int childrenQueries, openedCursors, closedCursors;
         record Entry(String id, String name, String mime, File file) { }
         @Override public boolean onCreate() { return true; }
@@ -336,7 +464,8 @@ public class FolderImportTest {
                 for (Entry entry : entries) row(cursor, columns, entry);
                 if (loading) { Bundle extras = new Bundle(); extras.putBoolean(DocumentsContract.EXTRA_LOADING, true); cursor.setExtras(extras); }
             } else if (ROOT_ID.equals(id)) row(cursor, columns, new Entry(ROOT_ID, "알파벳", Document.MIME_TYPE_DIR, null));
-            else for (Entry entry : entries) if (entry.id.equals(id)) row(cursor, columns, entry);
+            else for (Entry entry : entries) if (entry.id.equals(id)) row(cursor, columns,
+                    hideDocumentNames ? new Entry(entry.id, null, entry.mime, entry.file) : entry);
             return cursor;
         }
         private void row(MatrixCursor cursor, String[] columns, Entry entry) {

@@ -1,0 +1,17 @@
+Validated locally:2026-12-10T11:44:15.145722+00:00
+WSL native signing environment + bash scripts/verify.sh.
+Python release packaging:2 tests passed. Android:337 tests,0 failures/errors/skipped.
+BUILD SUCCESSFUL in1m37s: testDebugUnitTest,assembleDebug,assembleRelease,release lint vital.
+Signed package app.conpocket/versionCode20/versionName0.6.
+Local APK SHA256:45e4aa05035ea310fc49eef87c30226028e33009a8667a5fae4a01a9b128d10a
+Local APK bytes:356534
+Certificate SHA256:fd1bf7498130e7c2f02282ef4bf1918aa9a072e45d89537cc1fe9fe412e9a486; same identity as0.5.
+
+Requirements:400 per pack (including default), replacing global100. Folder reimport skips filenames already registered only within the same pack; other packs may contain identical filenames. Confirmed user preference before implementing duplicate scope. Same-title folder imports append to existing matching pack; exact original filename including extension is the duplicate key. No content-hash deduplication or deletion of existing files.
+StickerStore preserves immutable source filename alongside editable display name. Folder listing names are carried into copying rather than relying on optional per-file metadata queries. Legacy images snapshot their existing stored name on first rename after upgrade. Original names already lost to pre-upgrade renaming cannot be recovered; public usage/release notes document this limitation.
+StickerPackStore create/assign/default-returning deletion enforce400 distinct members before metadata mutation. Imports admit only available slots; final assignment rechecks capacity. Separate importers serialize destination/name snapshots. Metadata failure restores existing membership and removes only newly copied files. Clipboard-image storage retains its previous cap; image size/dimension protections remain unchanged.
+
+Initial focused validation:23 tests,8 expected functional failures; after implementation25 including UI pack management passed. Review regressions for legacy rename and missing document metadata failed2/2 before fix. Extensionless original filename exactly matching generic display label failed1/1 before fix; known source names now remain unchanged. Final FolderImportTest20 and StickerPackStoreTest8 pass within full337 Android suite.
+Coverage:401 candidate files into new pack with400 real PNG copies despite other packs; existing399->400 partial import; default-pack capacity independent of global count; full-pack duplicate vs capacity counts; same-folder append/all-duplicate no new pack; editable/legacy names; listing-only names; same names in other packs; deletion/reimport; failed image does not reserve its name; failed append metadata commit preserves existing files and allows retry; moving/creating over cap atomic; pack deletion cannot overflow default.
+Fresh independent review found capacity, scope, and rollback correct after filename fixes. Public README, app limit label, release notes, footer, and version policy updated. No dependencies or permissions added.
+No physical Android folder picker or high-resolution400-image performance verification performed; tests use real native image decoding and copied bytes with a documents-provider fixture.

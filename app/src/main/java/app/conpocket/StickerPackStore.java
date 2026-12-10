@@ -7,12 +7,17 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.HashSet;
+import java.util.Set;
 
 /** Pack membership is metadata only: original image files and content URIs never move. */
 final class StickerPackStore {
     static final String DEFAULT = "default";
+    static final int MAX_COUNT = 400;
+    static final String CAPACITY_MESSAGE = "한 묶음에는 최대 400개까지 등록할 수 있어요.";
     private static final Object MUTATIONS = new Object();
     private final SharedPreferences preferences;
+    private final Context context;
 
     static final class Pack {
         final String id, title, coverFile;
@@ -22,7 +27,8 @@ final class StickerPackStore {
     }
 
     StickerPackStore(Context context) {
-        preferences = context.getApplicationContext().getSharedPreferences("sticker_packs", Context.MODE_PRIVATE);
+        this.context = context.getApplicationContext();
+        preferences = this.context.getSharedPreferences("sticker_packs", Context.MODE_PRIVATE);
     }
 
     List<Pack> listPacks(List<StickerStore.Sticker> all) {
@@ -59,6 +65,7 @@ final class StickerPackStore {
         synchronized (MUTATIONS) {
             String cleaned = title(title);
             validateFiles(fileNames);
+            if (new HashSet<>(fileNames).size() > MAX_COUNT) throw new IllegalArgumentException(CAPACITY_MESSAGE);
             String id = UUID.randomUUID().toString();
             String order = preferences.getString("order", "");
             SharedPreferences.Editor editor = preferences.edit()
@@ -90,6 +97,7 @@ final class StickerPackStore {
         synchronized (MUTATIONS) {
             requirePack(packId);
             validateFiles(fileNames);
+            checkCapacity(packId, fileNames);
             SharedPreferences.Editor editor = preferences.edit();
             for (String fileName : fileNames) {
                 if (DEFAULT.equals(packId)) editor.remove("member:" + fileName);
@@ -113,6 +121,9 @@ final class StickerPackStore {
         synchronized (MUTATIONS) {
             requirePack(id);
             if (DEFAULT.equals(id)) throw new IllegalArgumentException("기본 묶음은 삭제할 수 없어요.");
+            List<String> returning = new ArrayList<>();
+            for (StickerStore.Sticker sticker : members(id, new StickerStore(context).list())) returning.add(sticker.file.getName());
+            checkCapacity(DEFAULT, returning);
             List<String> remaining = ids(); remaining.remove(id); remaining.remove(DEFAULT);
             SharedPreferences.Editor editor = preferences.edit().putString("order", String.join("\n", remaining))
                     .remove("title:" + id).remove("cover:" + id);
@@ -121,6 +132,13 @@ final class StickerPackStore {
             }
             save(editor);
         }
+    }
+
+    private void checkCapacity(String packId, List<String> additions) {
+        Set<String> files = new HashSet<>();
+        for (StickerStore.Sticker sticker : members(packId, new StickerStore(context).list())) files.add(sticker.file.getName());
+        files.addAll(additions);
+        if (files.size() > MAX_COUNT) throw new IllegalArgumentException(CAPACITY_MESSAGE);
     }
 
     private List<String> ids() {

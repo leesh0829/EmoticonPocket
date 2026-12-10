@@ -97,4 +97,27 @@ public class StickerPackStoreTest {
         assertArrayEquals(new byte[]{1, 2, 3}, java.nio.file.Files.readAllBytes(restored.file.toPath()));
         assertThrows(IllegalArgumentException.class, () -> store.rename(restored, " "));
     }
+    @Test public void creationAndMoveEnforce400UniqueMembersWithoutPartialChanges() throws Exception {
+        List<String> files = new java.util.ArrayList<>();
+        File directory = first.file.getParentFile();
+        for (int i = 0; i < 400; i++) {
+            String name = java.util.UUID.randomUUID() + ".png";
+            new File(directory, name).createNewFile(); files.add(name);
+        }
+        String id = packs.create("가득 찬 묶음", files);
+        assertThrows(IllegalArgumentException.class, () -> packs.assign(id, List.of(first.file.getName())));
+        assertEquals(StickerPackStore.DEFAULT, packs.packFor(first.file.getName()));
+        packs.assign(id, List.of(files.get(0), files.get(0)));
+        List<String> tooMany = new java.util.ArrayList<>(files); tooMany.add(first.file.getName());
+        assertThrows(IllegalArgumentException.class, () -> packs.create("초과", tooMany));
+        assertEquals(2, packs.listPacks(new StickerStore(context).list()).size());
+    }
+
+    @Test public void deletingPackCannotOverflowDefaultPackOrLoseItsMembers() throws Exception {
+        String id = packs.create("유지할 묶음", List.of(first.file.getName()));
+        for (int i = 0; i < 399; i++) new File(first.file.getParentFile(), java.util.UUID.randomUUID() + ".png").createNewFile();
+        assertThrows(IllegalArgumentException.class, () -> packs.deletePack(id));
+        assertEquals(id, packs.packFor(first.file.getName())); assertTrue(first.file.exists());
+    }
+
 }

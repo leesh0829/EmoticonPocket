@@ -21,7 +21,7 @@ import java.util.UUID;
 
 final class StickerStore {
     static final String AUTHORITY = "app.conpocket.stickers";
-    static final int MAX_COUNT = 100;
+    private static final int MAX_CLIPBOARD_COUNT = 100;
     static final long MAX_BYTES = 12L * 1024 * 1024;
     private final Context context;
     private final File directory;
@@ -78,7 +78,14 @@ final class StickerStore {
 
     // Copy the original bytes, including GIF/WebP animation, into app-private storage.
     synchronized Sticker importUri(Uri uri) throws IOException {
-        if (list().size() >= MAX_COUNT) throw new IOException("최대 100개까지 등록할 수 있어요.");
+        return importUri(uri, displayName(uri));
+    }
+
+    synchronized Sticker importUri(Uri uri, String originalName) throws IOException {
+        // Sticker capacity belongs to each pack, including the default pack. Folder
+        // imports stage files here before publishing their destination membership.
+        if (collection.equals("clipboard-images") && list().size() >= MAX_CLIPBOARD_COUNT)
+            throw new IOException("클립보드 이미지 저장 한도에 도달했어요.");
         if (!directory.isDirectory() && !directory.mkdirs()) {
             throw new IOException("저장 공간을 만들 수 없어요.");
         }
@@ -110,9 +117,11 @@ final class StickerStore {
                     (decoder, info, source) -> decoder.setTargetSize(32, 32));
             check.recycle();
             File destination = new File(directory, UUID.randomUUID() + extension);
-            String displayName = displayName(uri);
+            if (originalName == null) originalName = "";
+            String displayName = originalName.isEmpty() ? "이모티콘" : originalName;
             if (!temporary.renameTo(destination)) throw new IOException("파일을 저장하지 못했어요.");
-            names.edit().putString(destination.getName(), displayName).apply();
+            names.edit().putString(destination.getName(), displayName)
+                    .putString("source:" + destination.getName(), originalName).apply();
             return new Sticker(destination, displayName, bounds.outMimeType, collection);
         } finally {
             if (temporary.exists()) temporary.delete();
@@ -125,7 +134,10 @@ final class StickerStore {
         if (!stored.file.getCanonicalFile().equals(sticker.file.getCanonicalFile())) {
             throw new IOException("이미지를 찾을 수 없어요.");
         }
-        if (!names.edit().putString(stored.file.getName(), title.trim()).commit()) {
+        SharedPreferences.Editor editor = names.edit().putString(stored.file.getName(), title.trim());
+        String sourceKey = "source:" + stored.file.getName();
+        if (!names.contains(sourceKey)) editor.putString(sourceKey, sourceName(stored));
+        if (!editor.commit()) {
             throw new IOException("이름을 저장하지 못했어요.");
         }
     }
@@ -133,7 +145,7 @@ final class StickerStore {
     void delete(Sticker sticker) throws IOException {
         if (!sticker.file.delete()) throw new IOException("파일을 삭제하지 못했어요.");
         context.revokeUriPermission(sticker.uri(), android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        names.edit().remove(sticker.file.getName()).apply();
+        names.edit().remove(sticker.file.getName()).remove("source:" + sticker.file.getName()).apply();
     }
 
     Sticker resolve(Uri uri) throws IOException {
@@ -152,7 +164,15 @@ final class StickerStore {
         return new Sticker(file, names.getString(name, "이모티콘"), mimeFor(name), collection);
     }
 
-    private String displayName(Uri uri) {
+    String sourceName(Sticker sticker) {
+        String name = names.getString("source:" + sticker.file.getName(), null);
+        if (name != null) return name;
+        // Before original names were recorded, the display name was the filename.
+        name = names.getString(sticker.file.getName(), "");
+        return "이모티콘".equals(name) ? "" : name;
+    }
+
+    String displayName(Uri uri) {
         try (Cursor cursor = context.getContentResolver().query(uri,
                 new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
             if (cursor != null && cursor.moveToFirst()) {
@@ -162,7 +182,7 @@ final class StickerStore {
         } catch (RuntimeException ignored) {
             // Display names are optional; importing does not depend on provider metadata.
         }
-        return "이모티콘";
+        return "";
     }
 
     private static String extensionFor(String mime) {

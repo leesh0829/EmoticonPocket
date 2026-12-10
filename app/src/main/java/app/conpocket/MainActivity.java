@@ -124,7 +124,7 @@ public final class MainActivity extends Activity {
         count = Ui.text(this, "내 이모티콘", 18, true);
         count.setPadding(0, Ui.dp(this, 12), 0, Ui.dp(this, 4));
         root.addView(count);
-        status = Ui.text(this, "PNG · GIF · WebP · JPG / 파일당 12MB / 최대 100개", 12, false);
+        status = Ui.text(this, "PNG · GIF · WebP · JPG / 파일당 12MB / 묶음당 최대 400개", 12, false);
         status.setTextColor(Ui.MUTED);
         root.addView(status);
 
@@ -142,7 +142,7 @@ public final class MainActivity extends Activity {
             stickerActions(sticker);
             return true;
         });
-        TextView footer = Ui.text(this, "탭해서 미리보기 · 길게 눌러 이름·묶음 관리\n키보드 상단 이모티콘 아이콘에서 첨부할 수 있어요. · v0.5 · 업데이트 확인", 11, false);
+        TextView footer = Ui.text(this, "탭해서 미리보기 · 길게 눌러 이름·묶음 관리\n키보드 상단 이모티콘 아이콘에서 첨부할 수 있어요. · v0.6 · 업데이트 확인", 11, false);
         footer.setTextColor(Ui.MUTED);
         footer.setContentDescription("앱 버전 및 업데이트 확인");
         footer.setOnClickListener(view -> startActivity(new Intent(this, AppUpdateActivity.class)));
@@ -291,7 +291,7 @@ public final class MainActivity extends Activity {
         String[] names = new String[choices.size()];
         for (int i = 0; i < names.length; i++) names[i] = choices.get(i).title;
         new AlertDialog.Builder(this).setTitle("이동할 묶음").setItems(names, (dialog, which) -> {
-            try { selectedPack = choices.get(which).id; packs.assign(selectedPack, fileNames); refresh(); }
+            try { String destination = choices.get(which).id; packs.assign(destination, fileNames); selectedPack = destination; refresh(); }
             catch (IllegalArgumentException | IllegalStateException exception) { toast(exception.getMessage()); }
         }).setNegativeButton("취소", null).show();
     }
