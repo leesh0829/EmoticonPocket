@@ -44,7 +44,7 @@ public class StickerBrowserTest {
         }
         panel.setStickers(stickers,s->true); idle();
     }
-    private void idle(){ Shadows.shadowOf(Looper.getMainLooper()).idle(); }
+    private void idle(){ Shadows.shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(200)); }
     private View description(View view,String label){
         if(label.contentEquals(view.getContentDescription()==null?"":view.getContentDescription()))return view;
         if(view instanceof ViewGroup group)for(int i=0;i<group.getChildCount();i++){

@@ -81,6 +81,14 @@ final class KeyboardPanel extends LinearLayout {
     private final SearchQuery searchQuery = new SearchQuery();
     private TextView searchLabel;
     private LinearLayout searchResults;
+    private EmoticonSearchIndex searchIndex;
+    private StickerImageAdapter searchAdapter;
+    private HorizontalScrollView searchPacks;
+    private final List<HoldKey> searchPackButtons = new ArrayList<>();
+    private final android.os.Handler searchHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable updateSearch = this::applySearchResults;
+    private boolean searchUpdatePending;
+    private String appliedSearchKey;
     private String enterLabel = "↵";
     private TextView status;
     private android.graphics.Bitmap wallpaperImage;
@@ -118,7 +126,7 @@ final class KeyboardPanel extends LinearLayout {
         shift = false; symbolPage = false; enterLabel = actionLabel; render();
     }
     void setStickers(List<StickerStore.Sticker> items, Predicate<StickerStore.Sticker> predicate) {
-        stickers = items; supported = predicate; render();
+        stickers = items; supported = predicate; searchIndex = null; render();
     }
     void setClipboard(List<ClipboardStore.Entry> entries) {
         clipboard = entries; if (clipboardTab) render();
@@ -160,6 +168,7 @@ final class KeyboardPanel extends LinearLayout {
             dispatchingTouch = false;
             if (activeTouches == 0) suppressKeyPreviews(this, false);
             if (activeTouches == 0 && renderPending) render();
+            if (activeTouches == 0 && searchUpdatePending) scheduleSearchResults();
         }
     }
     private void suppressKeyPreviews(ViewGroup parent, boolean suppressed) {
@@ -234,6 +243,9 @@ final class KeyboardPanel extends LinearLayout {
         }
         clipboardGrid = null;
         if (!wallpaperToken.equals(theme.wallpaper)) { wallpaperToken = theme.wallpaper; wallpaperImage = new WallpaperStore(getContext()).read(wallpaperToken); }
+        cancelSearchUpdate();
+        searchPacks = null; searchAdapter = null; searchPackButtons.clear();
+        if (!searchExpanded) searchIndex = null;
         stopRepeating(); removeAllViews(); status = null; searchLabel = null; searchResults = null; setBackground(new KeyboardSurfaceDrawable(theme, wallpaperImage));
         setPadding(metrics.x(15), 0, metrics.x(15), metrics.y(20));
         if (emojiTab) { renderEmojis(); return; }
@@ -534,6 +546,7 @@ final class KeyboardPanel extends LinearLayout {
     }
 
     private void openSearch() {
+        searchIndex = null;
         listener.finishComposition();resetLocalEngine();searchQuery.clear();searchExpanded=true;
         stickerTab=true;clipboardTab=false;render();requestLayout();
     }
@@ -541,7 +554,7 @@ final class KeyboardPanel extends LinearLayout {
         if (!searchExpanded) return false;
         // Pending UP/repeat/popup actions belong to the search that is closing.
         // Cancel them before switching their destination back to the chat editor.
-        stopRepeating();
+        stopRepeating(); cancelSearchUpdate();
         if (activeTouches > 0) swallowCursorGesture = true;
         searchExpanded=false;resetLocalEngine();searchQuery.clear();render();requestLayout();return true;
     }
@@ -568,28 +581,64 @@ final class KeyboardPanel extends LinearLayout {
         addView(query);
         searchResults=new LinearLayout(getContext());searchResults.setOrientation(VERTICAL);
         addView(searchResults,new LayoutParams(-1,0,1));
-        refreshSearchResults();renderLetters();
+        if (searchIndex == null) searchIndex = new EmoticonSearchIndex(new StickerPackStore(getContext()).listPacks(stickers), stickers);
+        searchPacks = new HorizontalScrollView(getContext()); searchPacks.setHorizontalScrollBarEnabled(false);
+        LinearLayout packRow = row(); searchPacks.addView(packRow); searchPackButtons.clear();
+        for (int i = 0; i < searchIndex.packs.size(); i++) {
+            final int position = i;
+            StickerPackStore.Pack pack = searchIndex.packs.get(i);
+            HoldKey button = addKey(packRow, pack.title, 0, metrics.y(105), true, () -> {
+                if (!searchExpanded || renderPending || searchIndex == null || !searchIndex.packMatches(position, EmoticonSearchIndex.key(searchQuery.text()))) return;
+                selectedPack = pack.id; closeSearch();
+            });
+            button.setContentDescription("묶음 열기: " + pack.title);
+            button.setLayoutParams(new LayoutParams(metrics.x(320), metrics.y(105)));
+            searchPackButtons.add(button);
+        }
+        searchResults.addView(searchPacks, new LayoutParams(-1, metrics.y(105)));
+        GridView grid = Ui.grid(getContext()); grid.setNumColumns(3);
+        searchAdapter = new StickerImageAdapter(getContext(), new ArrayList<>(), supported, theme);
+        grid.setAdapter(searchAdapter);
+        grid.setOnItemClickListener((adapter, view, position, id) -> {
+            if (!searchExpanded || renderPending || searchIndex == null || position < 0 || position >= searchAdapter.getCount()) return;
+            StickerStore.Sticker item = searchAdapter.getItem(position);
+            // Results can trail the immediately displayed query by one short typing burst.
+            if (!EmoticonSearchIndex.key(item.name).contains(EmoticonSearchIndex.key(searchQuery.text()))) return;
+            closeSearch(); listener.attach(item);
+        });
+        TextView empty = label("검색 결과가 없어요.", 14);
+        searchResults.addView(grid, new LayoutParams(-1, 0, 1));
+        searchResults.addView(empty, new LayoutParams(-1, 0, 1)); grid.setEmptyView(empty);
+        appliedSearchKey = null; applySearchResults(); renderLetters();
     }
-    private static String searchKey(String value) {
-        return java.text.Normalizer.normalize(value,java.text.Normalizer.Form.NFC).toLowerCase(java.util.Locale.ROOT).trim();
+    private void cancelSearchUpdate() {
+        searchHandler.removeCallbacks(updateSearch); searchUpdatePending = false;
     }
     private void refreshSearchResults() {
         if (!searchExpanded || searchResults==null) return;
-        searchLabel.setText(searchQuery.text());searchResults.removeAllViews();
-        String query=searchKey(searchQuery.text());
-        StickerPackStore packs=new StickerPackStore(getContext());
-        HorizontalScrollView matches=new HorizontalScrollView(getContext());matches.setHorizontalScrollBarEnabled(false);
-        LinearLayout row=row();matches.addView(row);
+        searchLabel.setText(searchQuery.text());
+        cancelSearchUpdate();
+        if (EmoticonSearchIndex.key(searchQuery.text()).equals(appliedSearchKey)) return;
+        searchUpdatePending = true; scheduleSearchResults();
+    }
+    private void scheduleSearchResults() {
+        searchHandler.removeCallbacks(updateSearch); searchHandler.postDelayed(updateSearch, 60);
+    }
+    private void applySearchResults() {
+        if (!searchExpanded || searchResults == null) return;
+        if (activeTouches > 0 || dispatchingTouch) { searchUpdatePending = true; return; }
+        searchUpdatePending = false;
+        String query = EmoticonSearchIndex.key(searchQuery.text());
+        if (query.equals(appliedSearchKey)) return;
+        appliedSearchKey = query;
         int count=0;
-        for (StickerPackStore.Pack pack:packs.listPacks(stickers)) if (query.isEmpty() || searchKey(pack.title).contains(query)) {
-            HoldKey result=addKey(row,pack.title,0,metrics.y(105),true,() -> { selectedPack=pack.id;closeSearch(); });
-            result.setContentDescription("묶음 열기: "+pack.title);
-            result.setLayoutParams(new LayoutParams(metrics.x(320),metrics.y(105)));count++;
+        for (int i = 0; i < searchPackButtons.size(); i++) {
+            boolean matches = searchIndex.packMatches(i, query);
+            searchPackButtons.get(i).setVisibility(matches ? VISIBLE : GONE);
+            if (matches) count++;
         }
-        if (count>0) searchResults.addView(matches,new LayoutParams(-1,metrics.y(105)));
-        List<StickerStore.Sticker> found=new ArrayList<>();
-        for (StickerStore.Sticker item:stickers) if (query.isEmpty() || searchKey(item.name).contains(query)) found.add(item);
-        addStickerGrid(searchResults,found,0,true);
+        searchPacks.setVisibility(count > 0 ? VISIBLE : GONE);
+        searchAdapter.submitItems(searchIndex.find(query));
     }
     void inputCharacter(char key, boolean korean) {
         if (!korean) resetLocalEngine();
@@ -809,5 +858,8 @@ final class KeyboardPanel extends LinearLayout {
     private GradientDrawable rounded(int color) {
         GradientDrawable drawable = new GradientDrawable(); drawable.setColor(color); drawable.setCornerRadius(dp(6)); return drawable;
     }
-    @Override protected void onDetachedFromWindow() { stopRepeating(); super.onDetachedFromWindow(); }
+    @Override protected void onDetachedFromWindow() { cancelSearchUpdate(); stopRepeating(); super.onDetachedFromWindow(); }
+    @Override protected void onAttachedToWindow() {
+        super.onAttachedToWindow(); if (searchExpanded) refreshSearchResults();
+    }
 }

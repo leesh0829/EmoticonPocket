@@ -12,7 +12,7 @@ import java.util.function.Predicate;
 /** Keyboard tiles contain only images; names remain available to accessibility and search. */
 final class StickerImageAdapter extends BaseAdapter {
     private final Context context;
-    private final List<StickerStore.Sticker> items;
+    private List<StickerStore.Sticker> items;
     private final Predicate<StickerStore.Sticker> supported;
     private final KeyboardTheme theme;
     StickerImageAdapter(Context context, List<StickerStore.Sticker> items,
@@ -20,6 +20,10 @@ final class StickerImageAdapter extends BaseAdapter {
         this.context=context; this.items=items; this.supported=supported; this.theme=theme;
     }
     @Override public int getCount() { return items.size(); }
+    void submitItems(List<StickerStore.Sticker> updated) {
+        if (items.equals(updated)) return;
+        items = new java.util.ArrayList<>(updated); notifyDataSetChanged();
+    }
     @Override public StickerStore.Sticker getItem(int position) { return items.get(position); }
     @Override public long getItemId(int position) { return position; }
     @Override public View getView(int position, View recycled, ViewGroup parent) {

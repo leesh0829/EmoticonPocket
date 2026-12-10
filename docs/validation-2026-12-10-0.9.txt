@@ -1,0 +1,15 @@
+Validated locally: 2026-12-10T13:56:04.820318+00:00
+WSL / Linux validation; native Gradle Wrapper, JDK21, Android SDK35.
+Reported symptom: typing in emoticon search stutters and responds slowly. No actual Galaxy frame-time/profile claim.
+Root cause: every local keystroke reopened StickerPackStore, rebuilt normalized names and pack metadata, discarded the entire result view tree, and created a new grid/adapter. Image bindings and GIF previews were repeatedly recreated during Hangul composition.
+Before implementation, SearchTypingPerformanceTest ran7 tests:6 failed on storage rereads, discarded grid identity, repeated updates, stale click behavior, and results mutating under an owned touch. The data-refresh test failed because empty results had no grid, which is intentionally retained by the new implementation. Closing/local-query privacy already passed.
+Search now caches an immutable normalized name snapshot once per search session or dataset refresh. Query echo is synchronous; result refreshes coalesce for60ms and use the latest query. One pack control row, GridView and adapter are retained per search layout. Unchanged image matches do not notify/rebind the adapter. Matching retains NFC normalization, case-insensitive substring semantics and original order.
+Result changes defer while a finger owns a touch. Old visible pack/image results must still match the latest query before opening/attaching; callbacks also reject a pending dataset rerender. Close/render/detach cancel delayed work; reattach refreshes the current query. Dataset replacement invalidates cached names. The0.8 expanded-window insets and local-only composition architecture are unchanged.
+Initial focused validation:72 tests passed across SearchTypingPerformance7,StickerBrowser7,SearchImeInsets9,PhysicalKeyboard25,RuntimeOptions13,CompactService7,EmojiPicker4.
+Additional validation: detached pending update cancellation/reattach and Unicode NFD/NFC/case plus immutable source-list snapshot. No wall-clock timing assertions or artificial device-performance claims.
+Fresh read-only review: no additional blocking defect; detached search UI references should be released on close to avoid retaining loaded previews. Addressed before final validation.
+No new dependency or permission. Version0.9/code23, footer, public release notes and development policy updated.
+
+Full signed scripts/verify.sh completed with exit0. Python packaging2 tests and Android361 tests passed,0 failures/errors/skipped. Debug/release APK and release lint vital passed. This full run preceded the final two-line reference cleanup; the related search/browser/insets/emoji suites and both APKs are revalidated after that cleanup.
+
+Final reference cleanup validation:29 tests passed (SearchTypingPerformance9,StickerBrowser7,SearchImeInsets9,EmojiPicker4),0 failures/errors/skipped. Both APKs and release lint vital passed; runner exit0,48s. No remaining application source changes.
