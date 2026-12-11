@@ -137,7 +137,7 @@ public final class MainActivity extends Activity {
         root.addView(status);
 
         library.addHeaderView(root, null, false);
-        TextView footer = Ui.text(this, "탭해서 미리보기 · 길게 눌러 이름·묶음 관리\n키보드 상단 이모티콘 아이콘에서 첨부할 수 있어요. · v0.10 · 업데이트 확인", 11, false);
+        TextView footer = Ui.text(this, "탭해서 미리보기 · 길게 눌러 이름·묶음 관리\n키보드 상단 이모티콘 아이콘에서 첨부할 수 있어요. · v0.11 · 업데이트 확인", 11, false);
         footer.setTextColor(Ui.MUTED);
         footer.setContentDescription("앱 버전 및 업데이트 확인");
         footer.setOnClickListener(view -> startActivity(new Intent(this, AppUpdateActivity.class)));

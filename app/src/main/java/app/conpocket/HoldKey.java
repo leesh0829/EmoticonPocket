@@ -4,6 +4,7 @@ import android.content.Context;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.MotionEvent;
+import android.view.View;
 import android.view.ViewConfiguration;
 import android.widget.Button;
 import java.util.function.Supplier;
@@ -17,6 +18,7 @@ final class HoldKey extends Button {
     }
     private KeyFeedback feedback;
     private boolean previewSuppressed;
+    private View leftGutter, rightGutter;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final GesturePopup popup;
     private final KeyboardTheme theme;
@@ -47,6 +49,9 @@ final class HoldKey extends Button {
     void setRepeat(Runnable action) { repeat = action; }
     void setFlushOnOverlap(boolean enabled) { flushOnOverlap = enabled; }
     void setDragHold(DragHold listener) { dragHold = listener; }
+    void extendTouchTo(View gutter, boolean left) {
+        if (left) leftGutter = gutter; else rightGutter = gutter;
+    }
 
     private void hold() {
         if (!isPressed() || cancelled || !isShown()) return;
@@ -131,7 +136,9 @@ final class HoldKey extends Button {
     }
 
     private boolean withinSlop(float x, float y) {
-        return x >= -touchSlop && x < getWidth() + touchSlop
+        int left = leftGutter == null ? 0 : leftGutter.getWidth();
+        int right = rightGutter == null ? 0 : rightGutter.getWidth();
+        return x >= -left - touchSlop && x < getWidth() + right + touchSlop
                 && y >= -touchSlop && y < getHeight() + touchSlop;
     }
 

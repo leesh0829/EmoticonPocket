@@ -91,6 +91,115 @@ public class TypingTouchTest {
                 new float[]{secondUpFirst ? ax : bx}, new float[]{secondUpFirst ? ay : by});
     }
 
+    private Rect gutter(KeyboardPanel panel, String text, boolean left) {
+        View key = find(panel, text); Rect cell = bounds(panel, key);
+        Rect row = bounds(panel, (View) key.getParent());
+        return new Rect(left ? row.left : cell.right, cell.top, left ? cell.left : row.right, cell.bottom);
+    }
+    private void tap(KeyboardPanel panel, Rect target) {
+        event(panel, MotionEvent.ACTION_DOWN, new int[]{3}, new float[]{target.exactCenterX()}, new float[]{target.exactCenterY()});
+        event(panel, MotionEvent.ACTION_UP, new int[]{3}, new float[]{target.exactCenterX()}, new float[]{target.exactCenterY()});
+    }
+    @Test public void middleRowBlankEdgesTypeTheirAdjacentLetters() {
+        KeyboardPanel panel = panel();
+        tap(panel, gutter(panel, "ㅁ", true)); tap(panel, gutter(panel, "ㅣ", false));
+        assertEquals("ㅁㅣ", typed.toString());
+    }
+    @Test public void fastTwoThumbTypingInBothGuttersKeepsPressOrder() {
+        KeyboardPanel panel = panel(); StringBuilder expected = new StringBuilder();
+        for (int i = 0; i < 40; i++) {
+            overlap(panel, gutter(panel, "ㅁ", true), gutter(panel, "ㅣ", false), i % 2 == 0);
+            expected.append("ㅁㅣ");
+        }
+        assertEquals(expected.toString(), typed.toString());
+    }
+    @Test public void keyAndItsGutterCanBePressedByTwoFingersInEitherOrder() {
+        KeyboardPanel panel = panel(); Rect key = bounds(panel, find(panel, "ㅁ")), edge = gutter(panel, "ㅁ", true);
+        overlap(panel, key, edge, true); overlap(panel, edge, key, false);
+        assertEquals("ㅁㅁㅁㅁ", typed.toString());
+    }
+    @Test public void driftingBetweenGutterAndKeyDoesNotDropOrDuplicateATap() {
+        KeyboardPanel panel = panel(); Rect key = bounds(panel, find(panel, "ㅣ")), edge = gutter(panel, "ㅣ", false);
+        for (boolean startsAtEdge : new boolean[]{true, false}) {
+            Rect start = startsAtEdge ? edge : key, end = startsAtEdge ? key : edge;
+            event(panel, MotionEvent.ACTION_DOWN, new int[]{3}, new float[]{start.exactCenterX()}, new float[]{start.exactCenterY()});
+            event(panel, MotionEvent.ACTION_MOVE, new int[]{3}, new float[]{end.exactCenterX()}, new float[]{end.exactCenterY()});
+            event(panel, MotionEvent.ACTION_UP, new int[]{3}, new float[]{end.exactCenterX()}, new float[]{end.exactCenterY()});
+        }
+        assertEquals("ㅣㅣ", typed.toString());
+    }
+    @Test public void cancelledGutterTouchOrVerticalEscapeDoesNotType() {
+        KeyboardPanel panel = panel(); Rect edge = gutter(panel, "ㅁ", true);
+        event(panel, MotionEvent.ACTION_DOWN, new int[]{3}, new float[]{edge.exactCenterX()}, new float[]{edge.exactCenterY()});
+        event(panel, MotionEvent.ACTION_CANCEL, new int[]{3}, new float[]{edge.exactCenterX()}, new float[]{edge.exactCenterY()});
+        event(panel, MotionEvent.ACTION_DOWN, new int[]{3}, new float[]{edge.exactCenterX()}, new float[]{edge.exactCenterY()});
+        event(panel, MotionEvent.ACTION_MOVE, new int[]{3}, new float[]{edge.exactCenterX()}, new float[]{edge.top - edge.height()});
+        event(panel, MotionEvent.ACTION_UP, new int[]{3}, new float[]{edge.exactCenterX()}, new float[]{edge.top - edge.height()});
+        assertEquals("", typed.toString()); assertEquals(0, sends);
+    }
+    @Test public void englishMiddleRowGuttersUseCurrentLetters() {
+        KeyboardPanel panel = panel(); panel.setKoreanLanguage(false); layout(panel);
+        tap(panel, gutter(panel, "a", true)); tap(panel, gutter(panel, "l", false));
+        assertEquals("al", typed.toString());
+    }
+    @Test public void blankEdgesKeepTheExistingVisibleKeyGeometry() {
+        KeyboardPanel panel = panel(); Rect first = bounds(panel, find(panel, "ㅁ")), last = bounds(panel, find(panel, "ㅣ"));
+        Rect row = bounds(panel, (View) find(panel, "ㅁ").getParent());
+        float unit = row.width() / 10f;
+        assertEquals(unit / 2f, first.left - row.left, 1); assertEquals(unit / 2f, row.right - last.right, 1);
+        assertEquals(unit, first.width(), 1); assertEquals(unit, last.width(), 1);
+    }
+    @Test public void gutterHitsReachBothEndsOfThePreviouslyBlankArea() {
+        KeyboardPanel panel = panel(); Rect left = gutter(panel, "ㅁ", true), right = gutter(panel, "ㅣ", false);
+        for (Rect edge : new Rect[]{left, right}) {
+            tap(panel, new Rect(edge.left, edge.top, edge.left + 1, edge.bottom));
+            tap(panel, new Rect(edge.right - 1, edge.top, edge.right, edge.bottom));
+        }
+        assertEquals("ㅁㅁㅣㅣ", typed.toString());
+    }
+    @Test public void gutterTypingInSearchStaysLocalToTheQuery() {
+        KeyboardPanel panel = panel();
+        description(panel, "이모티콘").performClick(); description(panel, "이모티콘 검색").performClick(); layout(panel);
+        tap(panel, gutter(panel, "ㅁ", true)); tap(panel, gutter(panel, "ㅣ", false));
+        assertEquals("미", ((TextView) description(panel, "이모티콘 검색어")).getText().toString());
+        assertEquals("", typed.toString()); assertEquals(0, sends);
+        panel.closeSearch();
+    }
+    @Test @Config(sdk = 28, qualifiers = "w731dp-h330dp-land-xxhdpi")
+    public void landscapeGuttersWorkWithAndWithoutSplitTyping() {
+        for (boolean split : new boolean[]{false, true}) {
+            new KeyboardPreferences(RuntimeEnvironment.getApplication()).setEnabled(KeyboardPreferences.Toggle.LANDSCAPE_SPLIT, split);
+            KeyboardPanel panel = panel();
+            panel.measure(View.MeasureSpec.makeMeasureSpec(2192, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(990, View.MeasureSpec.AT_MOST));
+            panel.layout(0, 0, panel.getMeasuredWidth(), panel.getMeasuredHeight());
+            tap(panel, gutter(panel, "ㅁ", true)); tap(panel, gutter(panel, "ㅣ", false));
+        }
+        assertEquals("ㅁㅣㅁㅣ", typed.toString());
+    }
+    private View description(View view, String label) {
+        if (label.equals(view.getContentDescription())) return view;
+        if (view instanceof ViewGroup group) for (int i = 0; i < group.getChildCount(); i++) {
+            View found = description(group.getChildAt(i), label); if (found != null) return found;
+        }
+        return null;
+    }
+    @Test public void gutterHoldKeepsTheOriginalFingerCoordinatesAndDoesNotTypeATap() {
+        KeyboardPanel panel = panel(); HoldKey key = (HoldKey) find(panel, "ㅁ"); Rect edge = gutter(panel, "ㅁ", true);
+        java.util.List<Float> point = new java.util.ArrayList<>(); java.util.List<Boolean> ends = new java.util.ArrayList<>();
+        key.setDragHold(new HoldKey.DragHold() {
+            public void start(float x, float y) { point.add(x); point.add(y); }
+            public void move(float x, float y) { }
+            public void end(boolean cancelled) { ends.add(cancelled); }
+        });
+        event(panel, MotionEvent.ACTION_DOWN, new int[]{3}, new float[]{edge.exactCenterX()}, new float[]{edge.exactCenterY()});
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(400));
+        assertEquals(2, point.size()); assertEquals(edge.exactCenterX(), point.get(0), 0.01f);
+        assertEquals(edge.exactCenterY(), point.get(1), 0.01f);
+        event(panel, MotionEvent.ACTION_UP, new int[]{3}, new float[]{edge.exactCenterX()}, new float[]{edge.exactCenterY()});
+        assertEquals(java.util.List.of(false), ends); assertEquals("", typed.toString());
+    }
+
     @Test public void twoThumbsAcrossDifferentRowsKeepBothLettersInPressOrder() {
         KeyboardPanel panel = panel();
         overlap(panel, bounds(panel, find(panel, "ㅂ")), bounds(panel, find(panel, "ㅁ")), true);

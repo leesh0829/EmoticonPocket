@@ -304,7 +304,8 @@ final class KeyboardPanel extends LinearLayout {
         boolean danmo = korean && !symbols && layoutType() == KoreanLayout.Type.DANMOEUM;
         for (int index = 0; index < 3; index++) {
             LinearLayout row = row();
-            if (index == 1 && !symbols && !danmo) spacer(row, 0.5f);
+            View leftGutter = index == 1 && !symbols && !danmo ? spacer(row, 0.5f) : null;
+            HoldKey firstLetter = null, lastLetter = null;
             if (index == 2 && danmo) spacer(row, 1f);
             if (index == 2 && !danmo) {
                 HoldKey shiftKey = addKey(row, symbols ? (symbolPage ? "2/2" : "1/2") : "⇧", 1.35f, keyHeight(), true, () -> {
@@ -319,9 +320,15 @@ final class KeyboardPanel extends LinearLayout {
             for (int position = 0; position < rows[index].length(); position++) {
                 char value = rows[index].charAt(position);
                 HoldKey key = character(row, !korean && shift && !symbols ? Character.toUpperCase(value) : value, keyHeight(), false);
+                if (firstLetter == null) firstLetter = key;
+                lastLetter = key;
                 letters.add(new LetterBinding(key, index, position));
             }
-            if (index == 1 && !symbols && !danmo) spacer(row, 0.5f);
+            if (leftGutter != null) {
+                View rightGutter = spacer(row, 0.5f);
+                extendToGutter(leftGutter, firstLetter, true);
+                extendToGutter(rightGutter, lastLetter, false);
+            }
             if (index == 2) {
                 if (!symbols && !danmo) spacer(row, 0.15f);
                 HoldKey delete = addKey(row, "⌫", danmo ? 1f : 1.35f, keyHeight(), true, this::backspaceInput);
@@ -798,7 +805,23 @@ final class KeyboardPanel extends LinearLayout {
         row.setBaselineAligned(false);
         row.setMotionEventSplittingEnabled(true); return row;
     }
-    private void spacer(LinearLayout row, float weight) { row.addView(new View(getContext()), new LayoutParams(0, 1, weight)); }
+    private View spacer(LinearLayout row, float weight) {
+        View space = new View(getContext()); row.addView(space, new LayoutParams(0, 1, weight)); return space;
+    }
+    private void extendToGutter(View gutter, HoldKey key, boolean left) {
+        gutter.getLayoutParams().height = key.getLayoutParams().height;
+        gutter.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        key.extendTouchTo(gutter, left);
+        int[] origin = new int[2], target = new int[2];
+        gutter.setOnTouchListener((view, event) -> {
+            // Forward the full gesture, preserving pointer IDs, cancellation and raw popup coordinates.
+            view.getLocationOnScreen(origin); key.getLocationOnScreen(target);
+            MotionEvent forwarded = MotionEvent.obtain(event);
+            forwarded.offsetLocation(origin[0] - target[0], origin[1] - target[1]);
+            try { return key.dispatchTouchEvent(forwarded); }
+            finally { forwarded.recycle(); }
+        });
+    }
     private TextView label(String value, int size) {
         TextView text = new TextView(getContext()); text.setText(value); text.setTextColor(theme.ink);
         text.setTextSize(size); text.setGravity(Gravity.CENTER); return text;

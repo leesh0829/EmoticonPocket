@@ -1,0 +1,14 @@
+Validation record prepared: 2026-12-11T07:53:40.295641+00:00
+Environment: WSL/Linux, project Gradle Wrapper, JDK21 and SDK35. No Windows-only tools required.
+Requested behavior: in the home row, touching the blank half-key-width space left ofㅁ or right ofㅣ activates that adjacent character, with the existing visible key sizes and positions preserved.
+Root cause: KeyboardPanel rendered those spaces as inert Views with a1px layout height and no touch handling. They were excluded from the neighboring HoldKey gesture bounds.
+Fix: keep the existing spacer/key widths and positions; give only those two gutters the numeric adjacent key height. The invisible gutter forwards an obtained MotionEvent through its adjacent HoldKey using view-origin coordinate offsets. Pointer identifiers/actions, raw popup coordinates, cancellation and ordinary typing-session ordering are retained. HoldKey movement/release validation includes its registered gutter width, so small drift between gutter and key remains one tap. Forwarded events are recycled; original events are untouched. Gutters add no duplicated accessibility controls. No gesture is converted to a synthetic click.
+Scope: standard QWERTY Korean/hybrid and English home-row gutters, including local emoticon search and landscape/split geometry. Existing outer panel padding and broad centered-landscape margins are not expanded; unrelated symbol/compact/danmo spacers are unchanged. No new feedback, permission or dependency.
+Before production change, TypingTouchTest19 ran with6 valid failures: gutter characters, rapid two-thumb order, overlapping key/gutter taps, drift, English characters and long-hold raw coordinates. Negative cancellation and original geometry checks already passed.
+Focused after implementation:31 tests passed,0 failures/errors/skipped (TypingTouch19,LandscapeKeyboard5,KeyboardFeature7).
+Added further coverage for both ends of each gutter, search-query-only composition, and real landscape sizing with split mode off/on. Existing visible half-key offsets and key widths are asserted. Tests emulate MotionEvents; no physical Galaxy accuracy/latency claim.
+Fresh read-only review found no actionable correctness, multitouch, cancellation, lifecycle or geometry issue. Split reparenting retains each gutter's adjacency to its key. Reviewer ran no builds and made no changes.
+Android coordinate reference:https://developer.android.com/reference/android/view/MotionEvent (obtain/offsetLocation and original raw display coordinates).
+Version0.11/versionCode25; application footer, public release notes and development policy updated.
+
+Final signed bash scripts/verify.sh completed in2m17s,runner exit0: Python release packaging2 tests and Android379 tests passed,0 failures/errors/skipped. TypingTouchTest22 includes11 new regression cases. Debug/release APKs and release lint vital passed. No source change after final validation.
