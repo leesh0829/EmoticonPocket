@@ -43,7 +43,9 @@ public final class StickerProvider extends ContentProvider {
             MatrixCursor cursor = new MatrixCursor(columns);
             Object[] row = new Object[columns.length];
             for (int index = 0; index < columns.length; index++) {
-                if (OpenableColumns.DISPLAY_NAME.equals(columns[index])) row[index] = sticker.name;
+                // A display title can omit the suffix or contain characters that receivers
+                // cannot parse as a file URL. Keep transport names unique, ASCII and typed.
+                if (OpenableColumns.DISPLAY_NAME.equals(columns[index])) row[index] = sticker.file.getName();
                 if (OpenableColumns.SIZE.equals(columns[index])) row[index] = sticker.file.length();
             }
             cursor.addRow(row);

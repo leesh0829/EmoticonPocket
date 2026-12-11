@@ -1,0 +1,19 @@
+Validation record prepared: 2026-12-11T00:10:23.095418+00:00
+Environment: WSL/Linux; project Gradle Wrapper, JDK21 and SDK35. No Windows binaries, Android Studio GUI or emulator required.
+Reported symptom: an image selected in the keyboard produces an attachment-request toast but no attachment in Mattermost. The attached screenshot shows acknowledgement, not successful image ingestion.
+Root cause: StickerProvider exposed the editable display title through OpenableColumns.DISPLAY_NAME. That title can be extensionless, Unicode, contain spaces/punctuation, or collide with another image title. The inspected receiving library copies the content URI using DISPLAY_NAME, infers MIME with MimeTypeMap.getFileExtensionFromUrl on the copied path, and silently returns when it cannot identify the extension/type. Its commitContent wrapper nevertheless returns true. This explains why acknowledgement can precede rejection.
+References inspected: Mattermost mobile main package.json selects @mattermost/react-native-paste-input2.0.1. Verified that exact npm release and its gitHead671378e261b9858424a6d0c8c5dcb9c595046d61, rather than relying solely on current master.
+https://github.com/mattermost/react-native-paste-input/blob/671378e261b9858424a6d0c8c5dcb9c595046d61/android/src/main/java/com/mattermost/pasteinputtext/RealPathUtil.kt
+https://github.com/mattermost/react-native-paste-input/blob/671378e261b9858424a6d0c8c5dcb9c595046d61/android/src/main/java/com/mattermost/pasteinputtext/PasteInputListener.kt
+https://github.com/mattermost/react-native-paste-input/blob/671378e261b9858424a6d0c8c5dcb9c595046d61/android/src/main/java/com/mattermost/pasteinputtext/PasteInputEditText.kt
+Android file-sharing reference:https://developer.android.com/training/secure-file-sharing/retrieve-info . DISPLAY_NAME conventionally represents the backing filename. InputConnection.commitContent may acknowledge before background ingestion completes.
+
+Fix: provider DISPLAY_NAME now returns the existing validated ASCII UUID filename with actual lowercase extension. StickerStore.resolve already validates the collection, basename and canonical parent. Content URI, bytes, MIME type, UI title/name search, read-only access and temporary permission flags are unchanged. Both regular images/macros and clipboard images use this provider. No broad URI grants, export change, package-specific routing or automatic share/send fallback was added.
+Tests: AttachmentFilenameTest7. Before production change,6 failed on title/extension metadata, format recognition, collision avoidance, clipboard metadata, projection metadata and a true-returning keyboard receiver that failed ingestion. Read-only/traversal test already passed. Receiver fixture mirrors copying/query/extension detection, not image decoding or server upload; bytes intentionally validate unchanged transport only.
+Initial full run:368 Android tests,1 failure (WebP only). Confirmed Robolectric4.18.1 API28 ShadowMimeTypeMap has a small predefined table that omits WebP. Official API docs and installed bytecode confirmed the missing test mapping. Added only the real WebP MIME mapping in test setup, without an application workaround or skipped test.
+https://robolectric.org/javadoc/latest/org/robolectric/shadows/ShadowMimeTypeMap.html
+Fresh read-only review found no correctness/security/regression issue; no blocking findings.
+Version0.10/versionCode24; application footer, public release notes and development policy updated.
+Actual Galaxy/Mattermost app version, server behavior and device attachment success have not been verified. The receiving-side metadata failure is reproduced automatically; no actual-device success claim.
+
+Final signed bash scripts/verify.sh completed in2m9s,runner exit0: Python packaging2 tests and Android368 tests passed,0 failures/errors/skipped. Debug/release APKs and release lint vital passed. No source change after final validation.
