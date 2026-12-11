@@ -12,3 +12,11 @@ Android coordinate reference:https://developer.android.com/reference/android/vie
 Version0.11/versionCode25; application footer, public release notes and development policy updated.
 
 Final signed bash scripts/verify.sh completed in2m17s,runner exit0: Python release packaging2 tests and Android379 tests passed,0 failures/errors/skipped. TypingTouchTest22 includes11 new regression cases. Debug/release APKs and release lint vital passed. No source change after final validation.
+
+Public release:https://github.com/leesh0829/EmoticonPocket/releases/tag/v0.11
+Tested source/tag:fc4302136c508a5271c30e75978bea38b8e19357 /v0.11. Signed assembleRelease rebuilt after commit to embed verified source metadata (15s;3 changed tasks), then regenerated release assets; no application source change.
+Public APK SHA256:e49f2f052694f8d0c76c325ec5eb54271af685ec38b5b2c039a0e3d1af09298b
+Public APK bytes:364214
+Certificate SHA256:fd1bf7498130e7c2f02282ef4bf1918aa9a072e45d89537cc1fe9fe412e9a486; same identity as0.10 for in-place updates.
+Created draft,uploaded3 assets,published latest. Auth-free APK/update.json/checksums downloads verified against matching hash/size/package/versionCode25/versionName0.11; APK certificate, embedded VCS revision and tag target checked. Local verification, not a CI-pass claim.
+Tag-triggered duplicate release workflow cancellation requested; observed:[{"id": 48740467301, "status": "completed", "conclusion": "cancelled"}]. Workflow unchanged.
