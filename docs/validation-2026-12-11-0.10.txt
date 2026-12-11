@@ -17,3 +17,11 @@ Version0.10/versionCode24; application footer, public release notes and developm
 Actual Galaxy/Mattermost app version, server behavior and device attachment success have not been verified. The receiving-side metadata failure is reproduced automatically; no actual-device success claim.
 
 Final signed bash scripts/verify.sh completed in2m9s,runner exit0: Python packaging2 tests and Android368 tests passed,0 failures/errors/skipped. Debug/release APKs and release lint vital passed. No source change after final validation.
+
+Public release:https://github.com/leesh0829/EmoticonPocket/releases/tag/v0.10
+Tested source/tag:c104d28c94daae1794d9b2a4bf454a2fe2d92c79 /v0.10. After committing, signed assembleRelease rebuilt APK VCS metadata in11s (3 changed tasks); regenerated release assets, with no source changes.
+Public APK SHA256:9481e2e8c2885151cfbac6cca776edb73d9ae72f0a571f89cdaa496e502b327a
+Public APK bytes:363154
+Certificate SHA256:fd1bf7498130e7c2f02282ef4bf1918aa9a072e45d89537cc1fe9fe412e9a486; same identity as0.9 for in-place updates.
+Draft created,APK/update.json/checksums uploaded,then published as latest. Auth-free public downloads verified against manifest hash/size/package/versionCode24/versionName0.10; certificate, embedded source commit and tag target verified. Locally verified publication; no CI-pass claim.
+Tag-triggered redundant release workflow cancellation requested; observed states:[{"id": 48679316423, "status": "completed", "conclusion": "cancelled"}]. Workflow unchanged.
