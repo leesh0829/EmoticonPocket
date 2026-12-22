@@ -2,9 +2,22 @@
 
 자주 쓰는 이모티콘과 문구를 키보드에서 바로 꺼내 쓰세요.
 
-이모티콘포켓은 **한글 키보드와 개인 이모티콘 보관함을 함께 제공하는 안드로이드 앱**입니다. 내 이미지와 GIF를 묶음으로 정리하고, 메신저 입력 중 키보드의 이모티콘 탭에서 골라 첨부할 수 있습니다.
+이모티콘포켓은 **한글 키보드와 개인 이모티콘 보관함을 함께 제공하는 안드로이드 앱**입니다. 내 이미지와 GIF를 묶음으로 정리하고, 메신저 입력 중 키보드의 이모티콘 탭에서 골라 첨부할 수 있습니다. **PC 버전**은 키보드 없이 이미지·GIF 등록과 보관함, 메신저 첨부 기능을 제공합니다.
 
 **[최신 버전 다운로드](https://github.com/leesh0829/EmoticonPocket/releases/latest)** · [문제 제보 / 기능 제안](https://github.com/leesh0829/EmoticonPocket/issues) · [개발 안내](docs/development.md)
+
+## PC 버전
+
+[PC 버전 실행·빌드 안내](desktop/README.md)
+
+**[Windows PC판 다운로드](https://github.com/leesh0829/EmoticonPocket/releases/download/v0.12/EmoticonPocket-PC-0.2.0-x64.zip)** — ZIP을 모두 압축 해제하고 `EmoticonPocket.exe`를 실행합니다.
+
+- 폴더 또는 여러 이미지·GIF를 한꺼번에 등록하고 이름·묶음으로 검색합니다.
+- 이모티콘을 PC 메신저 채팅창에 끌어 놓아 원본 파일로 첨부합니다. PNG·JPG는 이미지 복사 후 붙여넣기도 가능합니다.
+- 즐겨찾기, 이름 변경, 미리보기, 원본 저장, 항상 위에 표시를 지원합니다.
+- 한글 키보드·자판 설정은 포함하지 않습니다. PC와 모바일의 보관함은 각각 기기에 저장되며 자동 동기화되지 않습니다.
+
+Windows x64 배포 파일은 `desktop` 폴더에서 `npm ci` 후 `npm run build:win`으로 생성합니다. `desktop/dist/EmoticonPocket-PC-0.2.0-x64.zip`의 **압축을 모두 풀고** `EmoticonPocket.exe`를 실행하세요.
 
 ## 시작하기
 

@@ -1,0 +1,32 @@
+{
+  "name": "emoticon-pocket-desktop",
+  "version": "0.2.0",
+  "private": true,
+  "description": "이모티콘포켓 PC · 이미지와 GIF 보관함",
+  "author": "EmoticonPocket",
+  "main": "src/main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/library.test.cjs test/app.test.cjs",
+    "build:win": "electron-builder --win zip --x64",
+    "validate": "npm test && npm run build:win"
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0",
+    "playwright": "1.66.1"
+  },
+  "build": {
+    "appId": "app.conpocket.desktop",
+    "productName": "EmoticonPocket",
+    "asar": true,
+    "files": ["src/**/*", "package.json"],
+    "directories": { "output": "dist" },
+    "artifactName": "EmoticonPocket-PC-${version}-${arch}.${ext}",
+    "win": {
+      "target": [{ "target": "zip", "arch": ["x64"] }],
+      "icon": "src/icon.ico",
+      "signExecutable": false
+    }
+  }
+}

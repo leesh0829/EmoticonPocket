@@ -1,4 +1,4 @@
-name: Signed Android release
+name: Android and PC release
 on:
   push:
     tags: ['v*']
@@ -21,6 +21,16 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: gradle
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - name: Install desktop validation dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb libgtk-3-0t64 libnss3 libgbm1 libasound2t64
+          npm ci --prefix desktop --no-audit --no-fund
       - name: Install required Android SDK packages
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-35' 'build-tools;35.0.0'
@@ -37,7 +47,7 @@ jobs:
           ANDROID_RELEASE_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
           ANDROID_RELEASE_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_RELEASE_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: bash scripts/verify.sh
+        run: bash scripts/verify-release.sh
       - name: Validate tag and APK signature
         env:
           RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
@@ -48,12 +58,16 @@ jobs:
             python3 scripts/release_assets.py --repository "$GITHUB_REPOSITORY"
           fi
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs app/build/outputs/apk/release/app-release.apk
-      - name: Publish release APK and update metadata
+          pc_version="$(node -p "require('./desktop/package.json').version")"
+          cp "desktop/dist/EmoticonPocket-PC-${pc_version}-x64.zip" dist/release/
+          (cd dist/release && sha256sum "EmoticonPocket-PC-${pc_version}-x64.zip" >> checksums.txt)
+      - name: Publish Android and PC release together
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           release_tag="$(python3 -c "import json;print('v'+json.load(open('dist/release/update.json'))['versionName'])")"
-          gh release create "$release_tag" dist/release/EmoticonPocket-*.apk dist/release/update.json dist/release/checksums.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "이모티콘포켓 $release_tag" --notes-file .github/release-notes.md --latest
+          gh release create "$release_tag" dist/release/EmoticonPocket-*.apk dist/release/EmoticonPocket-PC-*.zip dist/release/update.json dist/release/checksums.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "이모티콘포켓 $release_tag · Android / PC" --notes-file .github/release-notes.md --draft
+          gh release edit "$release_tag" --repo "$GITHUB_REPOSITORY" --draft=false --latest
       - name: Remove restored signing key
         if: always()
         run: rm -f "$RUNNER_TEMP/emoticon-release.keystore"
