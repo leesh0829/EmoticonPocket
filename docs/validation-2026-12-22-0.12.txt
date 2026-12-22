@@ -1,0 +1,36 @@
+2026-12-22 · Android 0.12 (versionCode 26) / PC 0.2.0
+
+Source/tag: 2c903e5f1b12010834fed883c5f9307e91cda582 / v0.12.
+Applied the generated pocket icon to Android density resources and adaptive launcher icon,
+desktop brand/window PNG, and the seven-size Windows ICO embedded in the executable.
+The PC app includes the image/GIF library and attachments without an input-method keyboard.
+
+WSL validation: bash scripts/verify-release.sh, exit 0.
+Python release metadata tests: 2 passed.
+Android: 379 tests, 0 failures/errors/skipped; debug/release APKs and release lint vital passed.
+Desktop: 6 tests passed, 0 failed; Electron UI, PNG/JPG clipboard, GIF/WebP preservation,
+file/folder/drop imports, duplicates, search, favorites, persistence, export, deletion and native drag entry verified.
+Windows x64 ZIP built in WSL without executing Windows binaries.
+PE resource inspection found all 7 source ICO images and version 0.2.0 in EmoticonPocket.exe.
+Local Android release was unsigned and was not published.
+
+GitHub Actions: https://github.com/leesh0829/EmoticonPocket/actions/runs/50981337109
+Conclusion: success. Android and PC were rebuilt and tested, existing Android signing secrets used,
+APK signature and tag validated, both installers plus metadata uploaded to a draft, then published.
+Published at: 2026-12-22T05:32:46Z (14:32:46 KST).
+Release: https://github.com/leesh0829/EmoticonPocket/releases/tag/v0.12
+
+Public release verification: downloaded APK, update.json and checksums.txt.
+Confirmed latest/public release is v0.12 with exactly the APK, PC ZIP, update.json and checksums.txt.
+APK metadata: app.conpocket / versionName 0.12 / versionCode 26 / 582518 bytes.
+APK signature verified and signer matched the public 0.11 APK.
+Certificate SHA-256: fd1bf7498130e7c2f02282ef4bf1918aa9a072e45d89537cc1fe9fe412e9a486
+Public APK adaptive-icon XML and 512px icon bitmap verified from compiled resources.
+update.json URL, size, version and SHA-256 matched the downloaded APK.
+APK/PC ZIP checksums matched the digests returned by GitHub for the published assets.
+APK SHA-256: a49c1a34f9a5c27cf83369defc4b8e7ae9c9752ea57fde93c3975e35f52e478c
+PC ZIP: EmoticonPocket-PC-0.2.0-x64.zip / 153793057 bytes.
+PC ZIP SHA-256: 4a0198e871dffba49341834bb132ccd2bb6ce38a52751d40c4083d6326ee7df5
+
+Limitations: physical Android launcher presentation and actual Windows messenger clipboard/file
+reception were not interactively tested. Windows ZIP is unsigned. Existing Android signing identity retained.
