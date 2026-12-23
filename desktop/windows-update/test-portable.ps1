@@ -15,8 +15,8 @@ try {
   $helper = Join-Path $PSScriptRoot 'portable-helper.ps1'
   & powershell.exe -NoProfile -NonInteractive -File $helper -RequestFile $requestFile -ValidateOnly
   if ($LASTEXITCODE -ne 0) { throw 'Valid payload preflight failed' }
-  # Exercise the same physical directory through both 8.3 and expanded names.
-  # Do not skip this regression: a native test volume without aliases must report it.
+  # Exercise actual NTFS short/long aliases while both handshake leaves are absent.
+  # Missing aliases are an environment failure, never a skipped regression.
   Add-Type -TypeDefinition @'
 using System;
 using System.Runtime.InteropServices;
@@ -33,30 +33,59 @@ public static class PortablePathAliases {
   $shortStage = $buffer.ToString()
   if ([string]::Equals($shortStage, $longStage, [StringComparison]::OrdinalIgnoreCase)) { throw 'Native fixture needs an actual short/long alias pair' }
   Write-Output ('Handshake path fixture: raw=' + $stage + '; expanded=' + $longStage + '; short=' + $shortStage)
+  function Assert-AbsentHandshakeLeaves {
+    foreach ($leaf in @('ready', 'proceed')) {
+      if (Test-Path -LiteralPath (Join-Path $stage $leaf)) { throw ('Preflight created or reused handshake leaf: ' + $leaf) }
+    }
+  }
   foreach ($useShortRequest in @($false, $true)) {
+    Assert-AbsentHandshakeLeaves
     $requestPath = Join-Path $(if ($useShortRequest) { $shortStage } else { $longStage }) 'request.json'
     $request.ready = Join-Path $(if ($useShortRequest) { $longStage } else { $shortStage }) 'ready'
     $request.proceed = Join-Path $(if ($useShortRequest) { $shortStage } else { $longStage }) 'proceed'
     $request | ConvertTo-Json | Set-Content $requestPath -Encoding UTF8
+    Write-Output ('Absent-leaf alias case: request=' + $requestPath + '; ready=' + $request.ready + '; proceed=' + $request.proceed)
     & powershell.exe -NoProfile -NonInteractive -File $helper -RequestFile $requestPath -ValidateOnly
     if ($LASTEXITCODE -ne 0) { throw 'Equivalent short/long handshake paths rejected' }
+    Assert-AbsentHandshakeLeaves
   }
-  foreach ($field in @('ready', 'proceed')) {
+  function Assert-RejectedHandshake([string]$field, [string]$invalid) {
     $saved = $request[$field]
-    foreach ($invalid in @((Join-Path $root $field), (Join-Path $stage ($field + '-foreign')), (Join-Path $stage ('..\outside\' + $field)))) {
+    try {
       $request[$field] = $invalid
       $request | ConvertTo-Json | Set-Content $requestFile -Encoding UTF8
       $ErrorActionPreference = 'Continue'
       & powershell.exe -NoProfile -NonInteractive -File $helper -RequestFile $requestFile -ValidateOnly 2>$null
       $ErrorActionPreference = 'Stop'
-      if ($LASTEXITCODE -eq 0) { throw ('Unpinned handshake accepted: ' + $field) }
-    }
-    $request[$field] = $saved
+      if ($LASTEXITCODE -eq 0) { throw ('Unpinned handshake accepted: ' + $field + ' input=' + $invalid) }
+    } finally { $request[$field] = $saved }
   }
+  $foreignParent = Join-Path $stage 'foreign-parent'
+  New-Item -ItemType Directory $foreignParent | Out-Null
+  foreach ($field in @('ready', 'proceed')) {
+    foreach ($invalid in @($field, ('C:' + $field), ('\' + $field), (Join-Path $root $field), (Join-Path $foreignParent $field), (Join-Path $stage ($field + '-foreign')), (Join-Path $stage ('..\outside\' + $field)), (Join-Path $stage ('foreign-parent\..\' + $field)))) {
+      Assert-RejectedHandshake $field $invalid
+      Assert-AbsentHandshakeLeaves
+    }
+  }
+  # Junctions need no symlink privilege and exercise both an aliased parent and
+  # an existing reparse leaf. Remove links non-recursively even on assertion failure.
+  $junctionParent = Join-Path $stage 'junction-parent'
+  New-Item -ItemType Junction -Path $junctionParent -Value $longStage | Out-Null
+  try {
+    foreach ($field in @('ready', 'proceed')) { Assert-RejectedHandshake $field (Join-Path $junctionParent $field) }
+  } finally { [IO.Directory]::Delete($junctionParent) }
+  foreach ($field in @('ready', 'proceed')) {
+    $junctionLeaf = Join-Path $stage $field
+    New-Item -ItemType Junction -Path $junctionLeaf -Value $root | Out-Null
+    try { Assert-RejectedHandshake $field $junctionLeaf }
+    finally { [IO.Directory]::Delete($junctionLeaf) }
+  }
+  Assert-AbsentHandshakeLeaves
   $request.ready = Join-Path $stage 'ready'
   $request.proceed = Join-Path $stage 'proceed'
   $request | ConvertTo-Json | Set-Content $requestFile -Encoding UTF8
-  Write-Output 'Native handshake: mixed short/long aliases accepted; foreign filenames/directories and escaping traversal rejected'
+  Write-Output 'Native handshake: absent mixed short/long aliases accepted; relative, foreign, traversal and reparse paths rejected'
   Set-Content $request.proceed 'go'
   & powershell.exe -NoProfile -NonInteractive -File $helper -RequestFile $requestFile
   if ($LASTEXITCODE -ne 0 -or -not (Test-Path (Join-Path $stage 'startup-ready')) -or (Test-Path (Join-Path $stage 'backup/App.exe'))) { throw 'Path-preserving update failed' }
