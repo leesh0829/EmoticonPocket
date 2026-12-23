@@ -143,6 +143,7 @@ else {
     });
     registerActions();
     createWindow();
+    require('../windows-update/client.cjs').installUpdates({ app, dialog, Menu, BrowserWindow }, require('../windows-update/config.json'));
     app.on('activate', () => { if (!window) createWindow(); });
   }).catch(error => {
     dialog.showErrorBox('이모티콘포켓을 열지 못했어요', error.message);

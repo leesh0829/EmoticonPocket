@@ -1,0 +1,6 @@
+{
+  "applicationId": "app.conpocket.desktop",
+  "repository": "leesh0829/EmoticonPocket",
+  "tagPrefix": "desktop-v",
+  "zipOnly": true
+}

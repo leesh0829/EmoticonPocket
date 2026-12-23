@@ -1,6 +1,6 @@
 {
   "name": "emoticon-pocket-desktop",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "description": "이모티콘포켓 PC · 이미지와 GIF 보관함",
   "author": "EmoticonPocket",
@@ -9,7 +9,8 @@
     "start": "electron .",
     "test": "node --test test/library.test.cjs test/app.test.cjs",
     "build:win": "electron-builder --win zip --x64",
-    "validate": "npm test && npm run build:win"
+    "validate": "npm test && npm run build:win",
+    "test:updates": "node --test windows-update/client.test.cjs"
   },
   "devDependencies": {
     "electron": "45.8.2",
@@ -20,13 +21,36 @@
     "appId": "app.conpocket.desktop",
     "productName": "EmoticonPocket",
     "asar": true,
-    "files": ["src/**/*", "package.json"],
-    "directories": { "output": "dist" },
+    "files": [
+      "src/**/*",
+      "package.json",
+      "windows-update/**/*"
+    ],
+    "directories": {
+      "output": "dist"
+    },
     "artifactName": "EmoticonPocket-PC-${version}-${arch}.${ext}",
     "win": {
-      "target": [{ "target": "zip", "arch": ["x64"] }],
+      "target": [
+        {
+          "target": "zip",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
       "icon": "src/icon.ico",
       "signExecutable": false
-    }
+    },
+    "publish": [
+      {
+        "provider": "generic",
+        "url": "https://github.com/leesh0829/EmoticonPocket/releases/latest/download/"
+      }
+    ]
+  },
+  "dependencies": {
+    "electron-updater": "6.8.11",
+    "builder-util-runtime": "9.7.0"
   }
 }

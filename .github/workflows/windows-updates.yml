@@ -1,0 +1,60 @@
+name: Windows updater build and release
+on:
+  push:
+    tags: ['desktop-v*']
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: windows-update-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm run test:updates
+      - name: Native portable helper transaction checks
+        shell: powershell
+        run: ./windows-update/test-portable.ps1
+      - name: Package Windows application with existing identity
+        run: |
+          npm run build:win
+      - name: Generate versioned Windows update manifests
+        run: node windows-update/publish.cjs dist "${{ github.ref_type == 'tag' && github.ref_name || '' }}"
+      - name: Upload binary-only artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: conpocket-windows-${{ github.sha }}
+          retention-days: 14
+          if-no-files-found: error
+          path: |
+            desktop/dist/*-setup.exe
+            desktop/dist/*-portable.exe
+            desktop/dist/*.zip
+            desktop/dist/latest.yml
+            desktop/dist/update-windows*.json
+      - name: Publish stable Windows release without changing Android or macOS latest
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          shopt -s nullglob
+          assets=(dist/*-setup.exe dist/*-portable.exe dist/*.zip dist/latest.yml dist/update-windows*.json)
+          gh release create "$RELEASE_TAG" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Windows $RELEASE_TAG" --notes "Windows desktop application update. User data and installation path are preserved." --draft --latest=false
+          gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest=false
