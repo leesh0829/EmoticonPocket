@@ -140,6 +140,8 @@ public static class PortablePathAliases {
   & powershell.exe -NoProfile -NonInteractive -File $helper -RequestFile $requestFile -ValidateOnly 2>$null
   $ErrorActionPreference = 'Stop'
   if ($LASTEXITCODE -eq 0 -or (Get-Content (Join-Path $root 'settings.json') -Raw) -ne 'keep-user-settings') { throw 'ZIP root user configuration was accepted or changed' }
+  # The rejected fixture extracted earlier allowed entries; discard only its unpacked tree.
+  Remove-Item -LiteralPath (Join-Path $stage 'unpacked') -Recurse -Force
   $archive = [IO.Compression.ZipFile]::Open($zipFile, 'Update')
   try { $archive.GetEntry('settings.json').Delete() } finally { $archive.Dispose() }
   $request.size = (Get-Item $zipFile).Length; $request.sha256 = (Get-FileHash $zipFile -Algorithm SHA256).Hash.ToLowerInvariant()
