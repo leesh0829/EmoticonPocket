@@ -12,6 +12,20 @@ function Assert-RegularPath([string]$Value) {
     if ($parent -eq $p) { break }; $p = $parent
   }
 }
+# Stream the pinned payload through SHA-256 without optional cmdlet autoloading.
+function Get-DesktopUpdateSha256([string]$Value) {
+  $hash = $null
+  $stream = $null
+  try {
+    $hash = [Security.Cryptography.SHA256]::Create()
+    $stream = [IO.FileStream]::new($Value, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read)
+    $digest = $hash.ComputeHash($stream)
+    return [BitConverter]::ToString($digest).Replace('-', '').ToLowerInvariant()
+  } finally {
+    try { if ($stream) { $stream.Dispose() } }
+    finally { if ($hash) { $hash.Dispose() } }
+  }
+}
 # Resolve an existing directory through its native handle, independently of any
 # future handshake leaf. GetFullPath alone does not establish 8.3 alias identity.
 function Get-CanonicalExistingDirectory([string]$Value) {
@@ -99,7 +113,7 @@ try {
     $r.$field = Get-PinnedHandshakePath $r.$field $field $canonicalStage
   }
   if ($r.size -lt 1 -or $r.size -gt 536870912 -or (Get-Item -LiteralPath $r.payload).Length -ne $r.size) { throw 'Invalid payload size.' }
-  if ((Get-FileHash -LiteralPath $r.payload -Algorithm SHA256).Hash.ToLowerInvariant() -ne $r.sha256) { throw 'Invalid payload digest.' }
+  if ((Get-DesktopUpdateSha256 $r.payload) -ne $r.sha256) { throw 'Invalid payload digest.' }
   $allowedRootFiles = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'runtime-root-files.json') -Raw | ConvertFrom-Json
   $plan = New-Object 'System.Collections.Generic.List[object]'
   $unpack = Join-Path $stage 'unpacked'
