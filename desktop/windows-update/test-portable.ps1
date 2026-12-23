@@ -15,6 +15,48 @@ try {
   $helper = Join-Path $PSScriptRoot 'portable-helper.ps1'
   & powershell.exe -NoProfile -NonInteractive -File $helper -RequestFile $requestFile -ValidateOnly
   if ($LASTEXITCODE -ne 0) { throw 'Valid payload preflight failed' }
+  # Exercise the same physical directory through both 8.3 and expanded names.
+  # Do not skip this regression: a native test volume without aliases must report it.
+  Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+using System.Text;
+public static class PortablePathAliases {
+  [DllImport("kernel32.dll", EntryPoint = "GetShortPathNameW", ExactSpelling = true, CharSet = CharSet.Unicode, SetLastError = true)]
+  public static extern uint GetShortPathNameW(string path, StringBuilder result, uint size);
+}
+'@
+  $longStage = [IO.Path]::GetFullPath($stage)
+  $buffer = New-Object Text.StringBuilder 32768
+  $length = [PortablePathAliases]::GetShortPathNameW($longStage, $buffer, $buffer.Capacity)
+  if ($length -eq 0 -or $length -ge $buffer.Capacity) { throw 'Could not obtain native short path for handshake regression' }
+  $shortStage = $buffer.ToString()
+  if ([string]::Equals($shortStage, $longStage, [StringComparison]::OrdinalIgnoreCase)) { throw 'Native fixture needs an actual short/long alias pair' }
+  Write-Output ('Handshake path fixture: raw=' + $stage + '; expanded=' + $longStage + '; short=' + $shortStage)
+  foreach ($useShortRequest in @($false, $true)) {
+    $requestPath = Join-Path $(if ($useShortRequest) { $shortStage } else { $longStage }) 'request.json'
+    $request.ready = Join-Path $(if ($useShortRequest) { $longStage } else { $shortStage }) 'ready'
+    $request.proceed = Join-Path $(if ($useShortRequest) { $shortStage } else { $longStage }) 'proceed'
+    $request | ConvertTo-Json | Set-Content $requestPath -Encoding UTF8
+    & powershell.exe -NoProfile -NonInteractive -File $helper -RequestFile $requestPath -ValidateOnly
+    if ($LASTEXITCODE -ne 0) { throw 'Equivalent short/long handshake paths rejected' }
+  }
+  foreach ($field in @('ready', 'proceed')) {
+    $saved = $request[$field]
+    foreach ($invalid in @((Join-Path $root $field), (Join-Path $stage ($field + '-foreign')), (Join-Path $stage ('..\outside\' + $field)))) {
+      $request[$field] = $invalid
+      $request | ConvertTo-Json | Set-Content $requestFile -Encoding UTF8
+      $ErrorActionPreference = 'Continue'
+      & powershell.exe -NoProfile -NonInteractive -File $helper -RequestFile $requestFile -ValidateOnly 2>$null
+      $ErrorActionPreference = 'Stop'
+      if ($LASTEXITCODE -eq 0) { throw ('Unpinned handshake accepted: ' + $field) }
+    }
+    $request[$field] = $saved
+  }
+  $request.ready = Join-Path $stage 'ready'
+  $request.proceed = Join-Path $stage 'proceed'
+  $request | ConvertTo-Json | Set-Content $requestFile -Encoding UTF8
+  Write-Output 'Native handshake: mixed short/long aliases accepted; foreign filenames/directories and escaping traversal rejected'
   Set-Content $request.proceed 'go'
   & powershell.exe -NoProfile -NonInteractive -File $helper -RequestFile $requestFile
   if ($LASTEXITCODE -ne 0 -or -not (Test-Path (Join-Path $stage 'startup-ready')) -or (Test-Path (Join-Path $stage 'backup/App.exe'))) { throw 'Path-preserving update failed' }

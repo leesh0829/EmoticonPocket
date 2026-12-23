@@ -25,7 +25,16 @@ try {
   if ($root.TrimEnd('\') -eq $stage.TrimEnd('\') -or $root.StartsWith($stage + '\', [StringComparison]::OrdinalIgnoreCase)) { throw 'Target is inside staging.' }
   foreach ($p in @($target, $r.payload, $stage)) { Assert-RegularPath $p }
   if ([IO.Path]::GetFullPath($r.payload) -ne (Join-Path $stage ('payload.' + $r.format))) { throw 'Invalid staged payload.' }
-  if ($r.ready -ne (Join-Path $stage 'ready') -or $r.proceed -ne (Join-Path $stage 'proceed')) { throw 'Invalid handshake.' }
+  # Windows PowerShell/.NET Framework can expand an existing 8.3 parent while
+  # normalizing RequestFile. Normalize both sides before exact filename pinning.
+  foreach ($field in @('ready', 'proceed')) {
+    if (-not [IO.Path]::IsPathRooted($r.$field)) { throw 'Invalid handshake.' }
+    $canonical = [IO.Path]::GetFullPath($r.$field)
+    $expected = [IO.Path]::GetFullPath((Join-Path $stage $field))
+    if (-not [string]::Equals($canonical, $expected, [StringComparison]::OrdinalIgnoreCase)) { throw 'Invalid handshake.' }
+    Assert-RegularPath $canonical
+    $r.$field = $canonical
+  }
   if ($r.size -lt 1 -or $r.size -gt 536870912 -or (Get-Item -LiteralPath $r.payload).Length -ne $r.size) { throw 'Invalid payload size.' }
   if ((Get-FileHash -LiteralPath $r.payload -Algorithm SHA256).Hash.ToLowerInvariant() -ne $r.sha256) { throw 'Invalid payload digest.' }
   $allowedRootFiles = @(Get-Content -LiteralPath (Join-Path $PSScriptRoot 'runtime-root-files.json') -Raw | ConvertFrom-Json)
@@ -131,7 +140,7 @@ try {
     if ($new.HasExited -or [DateTime]::UtcNow -gt $limit) { throw 'Updated application did not report ready.' }; Start-Sleep -Milliseconds 200
   }
   $success = $true
-  [IO.File]::WriteAllText((Join-Path $stage 'result.txt'), 'Installed and restarted at original path; backup retained.')
+  [IO.File]::WriteAllText((Join-Path $stage 'result.txt'), 'Installed and restarted at original path; transaction payload and backup cleanup follows.')
 } catch {
   $failure = $_.Exception.Message
   Remove-Item Env:DESKTOP_UPDATE_READY_FILE -ErrorAction SilentlyContinue
