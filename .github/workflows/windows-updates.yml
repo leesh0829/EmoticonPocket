@@ -33,6 +33,9 @@ jobs:
       - name: Package Windows application with existing identity
         run: |
           npm run build:win
+      - name: Validate actual packaged ZIP inventory and native helper preflight
+        shell: powershell
+        run: ./windows-update/test-packaged.ps1 -PackagedZip (Get-ChildItem dist/EmoticonPocket-PC-*.zip).FullName
       - name: Generate versioned Windows update manifests
         run: node windows-update/publish.cjs dist "${{ github.ref_type == 'tag' && github.ref_name || '' }}"
       - name: Upload binary-only artifacts
@@ -45,6 +48,7 @@ jobs:
             desktop/dist/*-setup.exe
             desktop/dist/*-portable.exe
             desktop/dist/*.zip
+            desktop/dist/portable-inventory.txt
             desktop/dist/latest.yml
             desktop/dist/update-windows*.json
       - name: Publish stable Windows release without changing Android or macOS latest

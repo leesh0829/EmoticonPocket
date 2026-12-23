@@ -17,7 +17,7 @@ try {
   if ($LASTEXITCODE -ne 0) { throw 'Valid payload preflight failed' }
   Set-Content $request.proceed 'go'
   & powershell.exe -NoProfile -NonInteractive -File $helper -RequestFile $requestFile
-  if ($LASTEXITCODE -ne 0 -or -not (Test-Path (Join-Path $stage 'startup-ready')) -or -not (Test-Path (Join-Path $stage 'backup/App.exe'))) { throw 'Path-preserving update failed' }
+  if ($LASTEXITCODE -ne 0 -or -not (Test-Path (Join-Path $stage 'startup-ready')) -or (Test-Path (Join-Path $stage 'backup/App.exe'))) { throw 'Path-preserving update failed' }
   Remove-Item -LiteralPath (Join-Path $stage 'startup-ready')
   $originalHash = (Get-FileHash $target -Algorithm SHA256).Hash
   # A digest-valid file that cannot start must trigger rollback to the old executable.
@@ -25,7 +25,7 @@ try {
   $request.size = (Get-Item $payload).Length
   $request.sha256 = (Get-FileHash $payload -Algorithm SHA256).Hash.ToLowerInvariant()
   $request | ConvertTo-Json | Set-Content $requestFile -Encoding UTF8
-  Remove-Item -LiteralPath (Join-Path $stage 'backup') -Recurse -Force
+  Remove-Item -LiteralPath (Join-Path $stage 'backup') -Recurse -Force -ErrorAction SilentlyContinue
   $ErrorActionPreference = 'Continue'
   & powershell.exe -NoProfile -NonInteractive -File $helper -RequestFile $requestFile 2>$null
   $ErrorActionPreference = 'Stop'
@@ -49,12 +49,13 @@ try {
   if (Test-Path (Join-Path $stage 'startup-ready')) { Remove-Item -LiteralPath (Join-Path $stage 'startup-ready') }
   # Valid extracted ZIP updates preserve unrelated user configuration.
   Remove-Item -LiteralPath $zipFile
-  Remove-Item -LiteralPath (Join-Path $stage 'backup') -Recurse -Force
+  Remove-Item -LiteralPath (Join-Path $stage 'backup') -Recurse -Force -ErrorAction SilentlyContinue
   [IO.File]::WriteAllText((Join-Path $root 'settings.json'), 'keep-user-settings')
   $archive = [IO.Compression.ZipFile]::Open($zipFile, 'Create')
   $archive.CreateEntry('resources/') | Out-Null
   $archive.CreateEntry('locales/') | Out-Null
   [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, $target, 'App.exe') | Out-Null
+  $entry = $archive.CreateEntry('LICENSE.electron.txt'); $writer = New-Object IO.StreamWriter($entry.Open()); $writer.Write('Electron MIT license fixture'); $writer.Dispose()
   $entry = $archive.CreateEntry('resources/app.asar'); $writer = New-Object IO.StreamWriter($entry.Open()); $writer.Write('fixture archive'); $writer.Dispose(); $archive.Dispose()
   $request.size = (Get-Item $zipFile).Length; $request.sha256 = (Get-FileHash $zipFile -Algorithm SHA256).Hash.ToLowerInvariant()
   $request | ConvertTo-Json | Set-Content $requestFile -Encoding UTF8

@@ -18,6 +18,7 @@ try {
   if ((Get-Item -LiteralPath $RequestFile).Length -gt 1048576) { throw 'Request too large.' }
   $r = Get-Content -LiteralPath $RequestFile -Raw | ConvertFrom-Json
   $stage = [IO.Path]::GetDirectoryName([IO.Path]::GetFullPath($RequestFile))
+  [IO.File]::WriteAllText((Join-Path $stage 'active'), 'active')
   $target = [IO.Path]::GetFullPath($r.target)
   $root = [IO.Path]::GetDirectoryName($target)
   if (-not [IO.Path]::IsPathRooted($r.target) -or [IO.Path]::GetExtension($target) -ne '.exe') { throw 'Invalid target.' }
@@ -27,6 +28,7 @@ try {
   if ($r.ready -ne (Join-Path $stage 'ready') -or $r.proceed -ne (Join-Path $stage 'proceed')) { throw 'Invalid handshake.' }
   if ($r.size -lt 1 -or $r.size -gt 536870912 -or (Get-Item -LiteralPath $r.payload).Length -ne $r.size) { throw 'Invalid payload size.' }
   if ((Get-FileHash -LiteralPath $r.payload -Algorithm SHA256).Hash.ToLowerInvariant() -ne $r.sha256) { throw 'Invalid payload digest.' }
+  $allowedRootFiles = @(Get-Content -LiteralPath (Join-Path $PSScriptRoot 'runtime-root-files.json') -Raw | ConvertFrom-Json)
   $plan = New-Object 'System.Collections.Generic.List[object]'
   $unpack = Join-Path $stage 'unpacked'
   if ($r.format -eq 'exe') {
@@ -42,7 +44,7 @@ try {
         $segments = $name.TrimEnd('/').Split('/')
         if (-not $name -or $name.StartsWith('/') -or $name.Contains(':') -or $segments.Where({ $_ -in @('', '.', '..') -or $_ -match '[\x00-\x1f<>"|?*]' -or $_.EndsWith('.') -or $_.EndsWith(' ') -or $_ -match '^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(\.|$)' }).Count -gt 0) { throw 'Unsafe ZIP path.' }
         if (($segments.Count -gt 1 -or $name.EndsWith('/')) -and $segments[0] -notin @('resources','locales','swiftshader')) { throw 'Unrecognized payload directory.' }
-        if (-not $name.EndsWith('/') -and $segments.Count -eq 1 -and $name -ne [IO.Path]::GetFileName($target) -and $name -notin @('LICENSE','LICENSES.chromium.html','version','vk_swiftshader_icd.json') -and [IO.Path]::GetExtension($name) -notin @('.dll','.pak','.bin','.dat','.manifest')) { throw 'Unrecognized root payload file; user configuration is protected.' }
+        if (-not $name.EndsWith('/') -and $segments.Count -eq 1 -and $name -ne [IO.Path]::GetFileName($target) -and $name -notin $allowedRootFiles) { throw 'Unrecognized root payload file; user configuration is protected.' }
         if ($segments[0] -eq 'resources' -and $segments.Count -gt 1 -and $segments[1] -notin @('app.asar','app.asar.unpacked','app-update.yml','app-icon.ico','elevate.exe')) { throw 'Unrecognized resources payload.' }
         if ((($entry.ExternalAttributes -shr 16) -band 61440) -eq 40960) { throw 'ZIP symlink rejected.' }
         if ($names.ContainsKey($name.TrimEnd('/'))) { throw 'Duplicate ZIP entry.' }; $names[$name.TrimEnd('/')] = $true
@@ -83,12 +85,20 @@ try {
     }
   }
   [IO.File]::WriteAllText($r.ready, 'ready')
-  $limit = [DateTime]::UtcNow.AddSeconds(30)
+  $limit = [DateTime]::UtcNow.AddSeconds(150)
   while (-not (Test-Path -LiteralPath $r.proceed)) {
+    if (Test-Path (Join-Path $stage 'cancel')) { throw 'Update cancelled before authorization.' }
     if ([DateTime]::UtcNow -gt $limit) { throw 'Application did not authorize shutdown.' }; Start-Sleep -Milliseconds 100
   }
+  if (Test-Path (Join-Path $stage 'cancel')) { throw 'Update cancelled before authorization.' }
   $parent = Get-Process -Id $r.parentPid -ErrorAction SilentlyContinue
-  if ($parent -and -not $parent.WaitForExit(120000)) { throw 'Application remains open; replacement cancelled.' }
+  $limit = [DateTime]::UtcNow.AddSeconds(120)
+  while ($parent -and -not $parent.HasExited) {
+    if (Test-Path (Join-Path $stage 'cancel')) { throw 'Update authorization cancelled.' }
+    if ([DateTime]::UtcNow -gt $limit) { throw 'Application remains open; replacement cancelled.' }
+    Start-Sleep -Milliseconds 100
+  }
+  if (Test-Path (Join-Path $stage 'cancel')) { throw 'Update authorization cancelled.' }
   $parentExited = $true
   # A single-file portable launcher can outlive its extracted runtime briefly.
   # Wait for ordinary file handles to close instead of overwriting/killing it.
@@ -144,4 +154,8 @@ try {
   if ($stage) { [IO.File]::WriteAllText((Join-Path $stage 'result.txt'), $failure) }
   Write-Error $failure
   exit 1
+}
+finally {
+  if ($stage) { Remove-Item -LiteralPath (Join-Path $stage 'active') -ErrorAction SilentlyContinue }
+  if ($success) { Remove-Item -LiteralPath $r.payload,(Join-Path $stage 'unpacked'),(Join-Path $stage 'backup') -Recurse -Force -ErrorAction SilentlyContinue }
 }

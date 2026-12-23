@@ -12,6 +12,7 @@ if (!app.isPackaged && process.env.CONPOCKET_TEST_DATA) app.setPath('userData', 
 const pageUrl = pathToFileURL(path.join(__dirname, 'index.html')).href;
 let window;
 let library;
+const persistence = require('../windows-update/persistence.cjs').persistenceBarrier(async () => { await library.queue; });
 
 function trusted(event) {
   return window && event.sender === window.webContents && event.senderFrame === window.webContents.mainFrame
@@ -21,7 +22,7 @@ function trusted(event) {
 function handle(name, action) {
   ipcMain.handle(name, async (event, ...args) => {
     if (!trusted(event)) return { ok: false, error: '허용되지 않은 요청이에요.' };
-    try { return { ok: true, value: await action(...args) }; }
+    try { return { ok: true, value: await persistence.run(() => action(...args)) }; }
     catch (error) { return { ok: false, error: error.message }; }
   });
 }
@@ -143,7 +144,7 @@ else {
     });
     registerActions();
     createWindow();
-    require('../windows-update/client.cjs').installUpdates({ app, dialog, Menu, BrowserWindow }, require('../windows-update/config.json'));
+    require('../windows-update/client.cjs').installUpdates({ app, dialog, Menu, BrowserWindow }, { ...require('../windows-update/config.json'), beforeInstall: signal => persistence.prepare(signal), installAborted: () => persistence.reopen() });
     app.on('activate', () => { if (!window) createWindow(); });
   }).catch(error => {
     dialog.showErrorBox('이모티콘포켓을 열지 못했어요', error.message);

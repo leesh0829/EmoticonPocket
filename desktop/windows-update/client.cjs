@@ -103,6 +103,8 @@ function installUpdates(electron, cfg, dependencies = {}) {
     if (!cfg.repository) { if (manual) await message('Updates are not configured. A release repository must be assigned by the maintainer.'); return; }
     if (process.platform !== 'win32' || !app.isPackaged) { if (manual) await message('Update installation is available in packaged Windows builds.'); return; }
     busy = true; controller = new AbortController();
+    let stage, transaction, committed = false;
+    await cleanupStages(app.getPath("temp")).catch(() => {});
     try {
       const portableFile = process.env.PORTABLE_EXECUTABLE_FILE;
       const portable = Boolean(portableFile) || cfg.zipOnly || !fs.existsSync(path.join(process.resourcesPath, 'app-update.yml'));
@@ -144,24 +146,38 @@ function installUpdates(electron, cfg, dependencies = {}) {
         const deadline = setTimeout(cancel, 10 * 60_000);
         try { [downloaded] = await updater.downloadUpdate(token); } finally { clearTimeout(deadline); }
       } else {
-        const stage = await fsp.mkdtemp(path.join(app.getPath('temp'), 'desktop-update-'));
+        stage = await fsp.mkdtemp(path.join(app.getPath('temp'), 'desktop-update-'));
+        await fsp.writeFile(path.join(stage, 'download-active'), 'active');
         downloaded = path.join(stage, `payload.${format}`);
         await fetcher(info.assetUrl, info.size, controller.signal, downloaded);
       }
       await verify(downloaded, info);
       if (controller.signal.aborted) return;
       if ((await dialog.showMessageBox({ type: 'question', title: 'Install update', message: 'Save your work. Close the application and install the verified update now?', buttons: ['Install and restart', 'Later'], defaultId: 1, cancelId: 1 })).response !== 0) return;
+      if (portable) transaction = await (dependencies.preparePortable || preparePortable)({ app, info, downloaded, target: portableFile || process.execPath });
+      await flushBeforeInstall(cfg, controller.signal);
+      if (controller.signal.aborted) throw Error('Update cancelled before shutdown');
       if (portable) {
-        await preparePortable({ app, info, downloaded, target: portableFile || process.execPath });
-        await cfg.beforeInstall?.();
+        // Synchronous authorization is adjacent to controlled quit: no await can admit another action.
+        fs.rmSync(path.join(stage, 'download-active'), { force: true });
+        transaction.authorize();
         app.quit();
+        committed = true;
       } else {
-        await cfg.beforeInstall?.();
+        committed = true;
         updater.quitAndInstall(false, true);
       }
     } catch (error) {
       if (manual && !controller?.signal.aborted) await message(`Update unavailable: ${error.message}`);
-    } finally { busy = false; token = null; controller = null; }
+    } finally {
+      if (!committed) {
+        await transaction?.abort().catch(() => {});
+        cfg.installAborted?.();
+        if (stage) await fsp.rm(path.join(stage, 'download-active'), { force: true });
+        if (stage && !fs.existsSync(path.join(stage, 'active'))) await fsp.rm(stage, { recursive: true, force: true }).catch(() => {});
+      }
+      busy = false; token = null; controller = null;
+    }
   }
   const menu = [{ label: 'Check for updates…', click: () => { void check(true); } }, { label: 'Cancel update download', click: cancel }];
   const existing = Menu.getApplicationMenu();
@@ -172,22 +188,72 @@ function installUpdates(electron, cfg, dependencies = {}) {
   const timer = setTimeout(() => { void check(false); }, 8000); timer.unref?.();
   return { check, cancel, menu };
 }
+async function flushBeforeInstall(cfg, signal) {
+  const local = new AbortController();
+  const abort = () => local.abort();
+  signal?.addEventListener('abort', abort, { once: true });
+  let timer;
+  try {
+    await Promise.race([
+      Promise.resolve().then(() => cfg.beforeInstall?.(local.signal)),
+      new Promise((_, reject) => {
+        const fail = () => reject(Error('Update preparation cancelled or timed out'));
+        local.signal.addEventListener('abort', fail, { once: true });
+        timer = setTimeout(() => local.abort(), cfg.flushTimeoutMs || 120000);
+        if (signal?.aborted) local.abort();
+      }),
+    ]);
+    local.signal.throwIfAborted();
+  } finally { clearTimeout(timer); signal?.removeEventListener('abort', abort); }
+}
+async function cleanupStages(directory, now = Date.now()) {
+  const candidates = [];
+  for (const item of await fsp.readdir(directory, { withFileTypes: true })) {
+    if (!item.isDirectory() || !/^desktop-update-[A-Za-z0-9]+$/.test(item.name)) continue;
+    const dir = path.join(directory, item.name);
+    const st = await fsp.stat(dir);
+    // Never touch another active transaction. Helper removes this marker on every completion.
+    if ((fs.existsSync(path.join(dir, 'active')) || fs.existsSync(path.join(dir, 'download-active'))) && now - st.mtimeMs < 15 * 60000) continue;
+    candidates.push({ dir, time: st.mtimeMs });
+  }
+  candidates.sort((a,b) => b.time - a.time);
+  let retained = false;
+  for (let i = 0; i < candidates.length; i++) {
+    // At most one recovery backup, for no longer than seven days. Others are abandoned.
+    const item = candidates[i];
+    if (retained || now - item.time > 7 * 86400000 || !fs.existsSync(path.join(item.dir, 'result.txt'))) await fsp.rm(item.dir, { recursive: true, force: true });
+    else retained = true;
+  }
+}
 async function preparePortable({ app, info, downloaded, target }) {
   // Always use the outer portable file; process.execPath is a temporary extracted runtime in that mode.
   if (!path.win32.isAbsolute(target) || path.win32.extname(target).toLowerCase() !== '.exe' || /[\x00-\x1f]/.test(target)) throw Error('Invalid current application path');
   if (process.env.PORTABLE_EXECUTABLE_FILE && path.resolve(target) === path.resolve(process.execPath)) throw Error('Cannot update the temporary portable runtime');
   const stage = path.dirname(downloaded);
   const request = { target, payload: downloaded, parentPid: process.pid, format: info.format, size: info.size, sha256: info.sha256, ready: path.join(stage, 'ready'), proceed: path.join(stage, 'proceed'), applicationId: info.applicationId };
+  await fsp.copyFile(path.join(__dirname, 'runtime-root-files.json'), path.join(stage, 'runtime-root-files.json'));
   await fsp.copyFile(path.join(__dirname, 'portable-helper.ps1'), path.join(stage, 'helper.ps1'));
   await fsp.writeFile(path.join(stage, 'request.json'), JSON.stringify(request), { flag: 'wx' });
   const executable = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
   const child = spawn(executable, ['-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', path.join(stage, 'helper.ps1'), '-RequestFile', path.join(stage, 'request.json')], { detached: true, windowsHide: true, stdio: 'ignore' });
-  let failed; child.on('error', e => { failed = e; }); child.unref();
+  let failed, exited = false;
+  child.on('error', e => { failed = e; }); child.on('exit', () => { exited = true; }); child.unref();
+  const alive = () => { if (failed) throw failed; if (exited || child.exitCode !== null || !child.pid) throw Error('Portable helper exited'); process.kill(child.pid, 0); };
+  const abort = async () => {
+    await fsp.writeFile(path.join(stage, 'cancel'), 'cancel').catch(() => {});
+    // Wait for acknowledgement; never kill or delete files under an active helper.
+    for (let i = 0; i < 100 && !exited && !failed; i++) await new Promise(resolve => setTimeout(resolve, 100));
+    if (!exited && !failed) throw Error('Portable helper cancellation acknowledgement pending');
+  };
   for (let i = 0; i < 300; i++) {
-    if (failed) throw failed;
-    if (fs.existsSync(request.ready)) { await fsp.writeFile(request.proceed, 'go', { flag: 'wx' }); return; }
+    alive();
+    if (fs.existsSync(request.ready)) return {
+      authorize() { alive(); if (!fs.existsSync(request.ready) || fs.existsSync(path.join(stage, 'cancel'))) throw Error('Portable helper is no longer ready'); fs.writeFileSync(request.proceed, 'go', { flag: 'wx' }); },
+      abort,
+    };
     await new Promise(resolve => setTimeout(resolve, 100));
   }
+  await abort();
   throw Error('Portable helper did not pass preflight. The application will stay open.');
 }
-module.exports = { installUpdates, manifest, newer, pinned, verify, discover, transfer, MAX_JSON, MAX_ASSET };
+module.exports = { installUpdates, manifest, newer, pinned, verify, discover, transfer, MAX_JSON, MAX_ASSET, flushBeforeInstall, cleanupStages };
