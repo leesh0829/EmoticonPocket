@@ -100,7 +100,7 @@ try {
   }
   if ($r.size -lt 1 -or $r.size -gt 536870912 -or (Get-Item -LiteralPath $r.payload).Length -ne $r.size) { throw 'Invalid payload size.' }
   if ((Get-FileHash -LiteralPath $r.payload -Algorithm SHA256).Hash.ToLowerInvariant() -ne $r.sha256) { throw 'Invalid payload digest.' }
-  $allowedRootFiles = @(Get-Content -LiteralPath (Join-Path $PSScriptRoot 'runtime-root-files.json') -Raw | ConvertFrom-Json)
+  $allowedRootFiles = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'runtime-root-files.json') -Raw | ConvertFrom-Json
   $plan = New-Object 'System.Collections.Generic.List[object]'
   $unpack = Join-Path $stage 'unpacked'
   if ($r.format -eq 'exe') {

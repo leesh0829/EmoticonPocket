@@ -128,6 +128,20 @@ public static class PortablePathAliases {
   [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, $target, 'App.exe') | Out-Null
   $entry = $archive.CreateEntry('LICENSE.electron.txt'); $writer = New-Object IO.StreamWriter($entry.Open()); $writer.Write('Electron MIT license fixture'); $writer.Dispose()
   $entry = $archive.CreateEntry('resources/app.asar'); $writer = New-Object IO.StreamWriter($entry.Open()); $writer.Write('fixture archive'); $writer.Dispose(); $archive.Dispose()
+  # A legitimate allowlisted root file must pass; user configuration must not.
+  $allowed = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'runtime-root-files.json') -Raw | ConvertFrom-Json
+  if ($allowed.Count -ne 15 -or @($allowed | Where-Object { $_ -isnot [string] }).Count -ne 0 -or 'LICENSE.electron.txt' -notin $allowed -or 'settings.json' -in $allowed -or 'library.json' -in $allowed) { throw 'Root allowlist is not the expected flat string collection' }
+  Write-Output 'Native allowlist: 15 flat strings; Electron license accepted; user configuration excluded'
+  $archive = [IO.Compression.ZipFile]::Open($zipFile, 'Update')
+  try { $entry = $archive.CreateEntry('settings.json'); $writer = New-Object IO.StreamWriter($entry.Open()); $writer.Write('forbidden replacement'); $writer.Dispose() } finally { $archive.Dispose() }
+  $request.size = (Get-Item $zipFile).Length; $request.sha256 = (Get-FileHash $zipFile -Algorithm SHA256).Hash.ToLowerInvariant()
+  $request | ConvertTo-Json | Set-Content $requestFile -Encoding UTF8
+  $ErrorActionPreference = 'Continue'
+  & powershell.exe -NoProfile -NonInteractive -File $helper -RequestFile $requestFile -ValidateOnly 2>$null
+  $ErrorActionPreference = 'Stop'
+  if ($LASTEXITCODE -eq 0 -or (Get-Content (Join-Path $root 'settings.json') -Raw) -ne 'keep-user-settings') { throw 'ZIP root user configuration was accepted or changed' }
+  $archive = [IO.Compression.ZipFile]::Open($zipFile, 'Update')
+  try { $archive.GetEntry('settings.json').Delete() } finally { $archive.Dispose() }
   $request.size = (Get-Item $zipFile).Length; $request.sha256 = (Get-FileHash $zipFile -Algorithm SHA256).Hash.ToLowerInvariant()
   $request | ConvertTo-Json | Set-Content $requestFile -Encoding UTF8
   & powershell.exe -NoProfile -NonInteractive -File $helper -RequestFile $requestFile
