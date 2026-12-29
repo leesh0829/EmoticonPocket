@@ -19,6 +19,12 @@ $createdProfile = $false
 $createdProgram = $false
 $failures = New-Object 'System.Collections.Generic.List[string]'
 function Invoke-Owned([string]$file,[string]$arguments,[switch]$AllowFailure) {
+    if ([IO.Path]::GetFileName($file).StartsWith('Uninstall ')) {
+        $copy = Join-Path $ownedRoot ('owned-uninstaller-' + [Guid]::NewGuid().ToString('N') + '.exe')
+        Copy-Item -LiteralPath $file -Destination $copy
+        $file = $copy
+        $arguments += ' _?=' + $destination
+    }
     $info = New-Object Diagnostics.ProcessStartInfo
     $info.FileName=$file; $info.Arguments=$arguments; $info.UseShellExecute=$false
     $process = [Diagnostics.Process]::Start($info)
@@ -30,7 +36,10 @@ function Invoke-Owned([string]$file,[string]$arguments,[switch]$AllowFailure) {
     $exitCode = $process.ExitCode
     $process.Dispose()
     if ($AllowFailure) { return $exitCode }
-    if ($exitCode -ne 0) { throw ('Installer exit code: '+$exitCode) }
+    if ($exitCode -ne 0) {
+        Get-ChildItem -LiteralPath $destination -Filter 'ns*.tmp' -File -ErrorAction SilentlyContinue | Where-Object { $_.Length -lt 16384 } | ForEach-Object { Write-Host ([IO.File]::ReadAllText($_.FullName)) }
+        throw ('Installer exit code: '+$exitCode)
+    }
 }
 try {
     New-Item -ItemType Directory -Path $ownedRoot,$profile,$programFolder,$destination,(Join-Path $destination 'resources\user-owned') | Out-Null
@@ -55,7 +64,7 @@ try {
     Invoke-Owned $uninstall.FullName '/S /currentuser'
     $deadline=[DateTime]::UtcNow.AddSeconds(30)
     while ((Test-Path $exe) -or (Test-Path $desktop) -or (Test-Path $menu)) {
-        if ([DateTime]::UtcNow -gt $deadline) { throw 'Uninstaller did not remove owned application files/shortcuts.' }
+        if ([DateTime]::UtcNow -gt $deadline) { Write-Host ('Remaining: exe='+(Test-Path $exe)+' Program='+(Test-Path $desktop)+' menu='+(Test-Path $menu)); throw 'Uninstaller did not remove owned application files/shortcuts.' }
         Start-Sleep -Milliseconds 100
     }
     if (-not (Test-Path $sentinel) -or (Get-FileHash $sentinel -Algorithm SHA256).Hash -ne $hash -or -not (Test-Path $neighbor)) { throw 'Uninstall removed user data.' }
