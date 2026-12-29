@@ -5,7 +5,7 @@ const asar = require('@electron/asar');
 const root = path.resolve(__dirname, '..');
 const installed = path.resolve(process.argv[2]);
 const archive = path.join(installed, 'resources/app.asar');
-const contents = asar.listPackage(archive);
+const contents = asar.listPackage(archive).map(file => file.replaceAll('\\', '/'));
 const packageInfo = JSON.parse(asar.extractFile(archive, 'package.json').toString());
 assert.equal(packageInfo.version, require('../package.json').version);
 const visit = directory => {
