@@ -12,7 +12,7 @@ $plainDesktop = Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) 'Em
 $desktop = Join-Path $programFolder 'EmoticonPocket.lnk'
 $menu = Join-Path ([Environment]::GetFolderPath('Programs')) 'EmoticonPocket.lnk'
 if ((Test-Path $profile) -or (Test-Path $programFolder) -or (Test-Path $plainDesktop) -or (Test-Path $menu)) { throw 'Fixture refuses to alter an existing profile or shortcut.' }
-$ownedRoot = Join-Path $env:TEMP ('conpocket-installer-fixture-' + [Guid]::NewGuid().ToString('N'))
+$ownedRoot = Join-Path (Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Temp') ('conpocket-installer-fixture-' + [Guid]::NewGuid().ToString('N'))
 $destination = Join-Path $ownedRoot 'installed app with spaces'
 $neighbor = Join-Path $ownedRoot 'unrelated-user-file.txt'
 $createdProfile = $false
@@ -22,7 +22,11 @@ function Invoke-Owned([string]$file,[string]$arguments) {
     $info = New-Object Diagnostics.ProcessStartInfo
     $info.FileName=$file; $info.Arguments=$arguments; $info.UseShellExecute=$false
     $process = [Diagnostics.Process]::Start($info)
-    if (-not $process.WaitForExit(180000)) { throw 'Owned installer fixture exceeded its deadline.' }
+    if (-not $process.WaitForExit(180000)) {
+        Get-Process | Where-Object { $_.Id -eq $process.Id -or $_.ProcessName -like '*uninstall*' -or $_.ProcessName -like '*setup*' } | Select-Object Id,ProcessName,MainWindowTitle | Format-Table -Wrap | Out-Host
+        Write-Host ('Fixture process: '+$file+' '+$arguments)
+        throw 'Owned installer fixture exceeded its deadline.'
+    }
     if ($process.ExitCode -ne 0) { throw ('Installer exit code: '+$process.ExitCode) }
     $process.Dispose()
 }
@@ -44,9 +48,6 @@ try {
     node (Join-Path $PSScriptRoot 'verify-installed.cjs') $destination
     if ($LASTEXITCODE -ne 0) { throw 'Installed package inventory mismatch' }
     if (-not (Test-Path $desktop) -or (Test-Path $plainDesktop) -or -not (Test-Path $menu)) { $failures.Add('Program-folder shortcut requirement was not honored.') }
-    Invoke-Owned $setup '/S /currentuser --updated'
-    if (-not (Test-Path $exe) -or (Get-FileHash $sentinel -Algorithm SHA256).Hash -ne $hash) { throw 'Reinstall changed the path or library.' }
-    if (-not (Test-Path $inside) -or -not (Test-Path $nested)) { $failures.Add('Reinstall deleted unowned files inside the installation directory.') }
     $uninstall=Get-ChildItem -LiteralPath $destination -Filter '*Uninstall*.exe' | Select-Object -First 1
     if (-not $uninstall) { throw 'Missing uninstaller' }
     Invoke-Owned $uninstall.FullName '/S /currentuser'
@@ -58,6 +59,17 @@ try {
     if (-not (Test-Path $sentinel) -or (Get-FileHash $sentinel -Algorithm SHA256).Hash -ne $hash -or -not (Test-Path $neighbor)) { throw 'Uninstall removed user data.' }
     if (-not (Test-Path $inside) -or -not (Test-Path $nested)) { $failures.Add('Uninstall deleted unowned files inside the installation directory.') }
     if ($failures.Count) { throw ($failures -join ' / ') }
+    # Now exercise the update path after the initial ownership regressions passed.
+    Invoke-Owned $setup ('/S /currentuser --updated /D='+$destination)
+    Invoke-Owned $setup '/S /currentuser --updated'
+    if (-not (Test-Path $exe) -or -not (Test-Path $inside) -or -not (Test-Path $nested) -or (Get-FileHash $sentinel -Algorithm SHA256).Hash -ne $hash) { throw 'Reinstall changed path, user files or library.' }
+    $uninstall=Get-ChildItem -LiteralPath $destination -Filter '*Uninstall*.exe' | Select-Object -First 1
+    Invoke-Owned $uninstall.FullName '/S /currentuser'
+    $deadline=[DateTime]::UtcNow.AddSeconds(30)
+    while ((Test-Path $exe) -or (Test-Path $desktop) -or (Test-Path $menu)) {
+        if ([DateTime]::UtcNow -gt $deadline) { throw 'Updated installation did not uninstall.' }
+        Start-Sleep -Milliseconds 100
+    }
     Remove-Item -LiteralPath $programFolder
     $createdProgram = $false
     Invoke-Owned $setup ('/S /currentuser --updated /D='+$destination)
