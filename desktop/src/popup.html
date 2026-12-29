@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' pocket-image: data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>이모티콘 빠른 선택</title>
+  <link rel="stylesheet" href="popup.css">
+  <link rel="stylesheet" href="pack-tabs.css">
+  <script src="pack-tabs.js" defer></script>
+  <script src="popup.js" defer></script>
+</head>
+<body>
+  <header><div class="brand"><img src="icon.png" width="26" height="26" alt=""><strong>이모티콘 빠른 선택</strong></div><button id="quick-close" aria-label="팝업 닫기" title="닫기 (Esc)">×</button></header>
+  <nav id="quick-pack-tabs" class="pack-tabs compact" aria-label="빠른 이모티콘 그룹 선택"></nav>
+  <label class="search"><span aria-hidden="true">⌕</span><input id="quick-search" type="search" placeholder="이모티콘이나 묶음 이름 검색" aria-label="빠른 이모티콘 검색" autocomplete="off"><kbd>Esc</kbd></label>
+  <div class="filters"><button id="quick-favorites" aria-pressed="false">☆ 즐겨찾기</button><span id="quick-pack-name">모든 이모티콘</span><span id="quick-count" aria-live="polite"></span></div>
+  <section id="quick-list" aria-label="빠른 이모티콘 목록" aria-busy="false"></section>
+  <p id="quick-message" role="status" aria-live="polite">PNG·JPG는 클릭해 복사 · GIF·WebP는 끌어놓기</p>
+  <footer><span id="quick-position"></span><button id="quick-library">보관함 열기 ↗</button></footer>
+</body>
+</html>

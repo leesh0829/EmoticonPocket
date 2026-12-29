@@ -11,3 +11,6 @@ dist/
 __pycache__/
 *.pyc
 node_modules/
+
+# Native installer include generated from this exact package
+desktop/windows-installer/generated/

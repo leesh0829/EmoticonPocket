@@ -1,16 +1,18 @@
 {
   "name": "emoticon-pocket-desktop",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "private": true,
   "description": "이모티콘포켓 PC · 이미지와 GIF 보관함",
   "author": "EmoticonPocket",
   "main": "src/main.cjs",
   "scripts": {
     "start": "electron .",
-    "test": "node --test test/library.test.cjs test/app.test.cjs",
-    "build:win": "electron-builder --win zip --x64",
+    "test": "node --test test/library.test.cjs test/popup.test.cjs test/paste-transfer.test.cjs test/app.test.cjs",
+    "build:win": "electron-builder --win nsis --x64",
     "validate": "npm test && npm run build:win",
-    "test:updates": "node --test windows-update/client.test.cjs"
+    "test:updates": "node --test windows-update/client.test.cjs",
+    "test:all": "npm test && npm run test:updates && node --test windows-installer/owned-files.test.cjs",
+    "pretest": "node -e \"require('electron')\""
   },
   "devDependencies": {
     "electron": "45.8.2",
@@ -33,7 +35,7 @@
     "win": {
       "target": [
         {
-          "target": "zip",
+          "target": "nsis",
           "arch": [
             "x64"
           ]
@@ -47,9 +49,24 @@
         "provider": "generic",
         "url": "https://github.com/leesh0829/EmoticonPocket/releases/latest/download/"
       }
-    ]
+    ],
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "deleteAppDataOnUninstall": false,
+      "artifactName": "EmoticonPocket-PC-${version}-setup.exe",
+      "installerIcon": "src/icon.ico",
+      "uninstallerIcon": "src/icon.ico",
+      "runAfterFinish": false,
+      "include": "windows-installer/custom.nsh"
+    },
+    "afterPack": "windows-installer/after-pack.cjs"
   },
   "dependencies": {
+    "koffi": "2.15.2",
     "electron-updater": "6.8.11",
     "builder-util-runtime": "9.7.0"
   }

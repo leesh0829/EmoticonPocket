@@ -6,6 +6,8 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' pocket-image: data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <title>이모티콘포켓 PC</title>
   <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="pack-tabs.css">
+  <script src="pack-tabs.js" defer></script>
   <script src="renderer.js" defer></script>
 </head>
 <body>
@@ -15,20 +17,22 @@
     <nav id="navigation" aria-label="보관함 탐색"></nav>
     <div class="pack-heading"><p class="section-label">내 묶음</p><button id="new-pack" class="icon-button" aria-label="새 묶음 만들기" title="새 묶음 만들기">+</button></div>
     <nav id="packs" aria-label="내 묶음"></nav>
-    <div class="sidebar-bottom"><span class="local-dot"></span> 이 PC에 안전하게 보관<span class="version">PC 0.2.0</span></div>
+    <div class="sidebar-bottom"><button id="shortcut-settings" class="text-button">단축키 설정</button><br><span class="local-dot"></span> 이 PC에 안전하게 보관<span class="version">PC 0.2.0</span></div>
   </aside>
   <main>
     <header>
       <div><p class="eyebrow">나만의 작은 이모티콘 보관함</p><div class="title-row"><h1 id="heading">모든 이모티콘</h1><span id="total" class="count">0</span><button id="rename-pack" class="text-button" hidden>이름 변경</button></div></div>
       <button id="pin" class="pin-button" aria-pressed="false" title="다른 창 위에 보관함을 유지합니다">◇ 항상 위</button>
     </header>
+    <nav id="pack-tabs" class="pack-tabs" aria-label="이모티콘 그룹 선택"></nav>
     <div class="toolbar">
       <label class="search"><span aria-hidden="true">⌕</span><input id="search" type="search" placeholder="이모티콘이나 묶음 이름 검색" aria-label="이모티콘 검색"><kbd>Ctrl F</kbd></label>
       <button id="import-folder" class="button secondary">폴더로 등록</button>
       <button id="import-files" class="button primary"><span aria-hidden="true">＋</span> 이미지 · GIF 등록</button>
     </div>
-    <div class="usage-hint"><span class="hint-icon" aria-hidden="true">↗</span><p><strong>마음에 드는 이모티콘을 채팅창으로 쏙.</strong><span>이미지를 끌어 놓거나, 정지 이미지를 복사해 붙여넣으세요.</span></p><span class="hint-tag">원본 그대로</span></div>
-    <div class="list-heading"><span id="result-count">이모티콘 0개</span><label class="sort-label">정렬 <select id="sort" aria-label="이모티콘 정렬"><option value="newest">최근 등록순</option><option value="name">이름순</option></select></label></div>
+    <div class="usage-hint"><span class="hint-icon" aria-hidden="true">↗</span><p><strong>채팅 입력란에서 단축키로 빠른 팝업을 여세요.</strong><span>Windows에서는 팝업의 PNG·JPG를 고르면 바로 붙여넣습니다. GIF·WebP는 채팅창으로 끌어 놓으세요.</span></p><span class="hint-tag">첨부 후 직접 전송</span></div>
+    <div class="quick-toolbar"><button id="open-quick" class="text-button">빠른 팝업 열기</button><span id="shortcut-hint" role="status"></span></div>
+    <div class="list-heading"><span id="result-count">이모티콘 0개</span><button id="choose-pack-cover" class="text-button" hidden>대표 이미지 선택</button><label class="sort-label">정렬 <select id="sort" aria-label="이모티콘 정렬"><option value="newest">최근 등록순</option><option value="name">이름순</option></select></label></div>
     <section id="content" aria-label="이모티콘 목록" aria-busy="false"></section>
     <footer><span>PNG · GIF · WebP · JPG</span><span>파일당 12MB · 묶음당 400개</span></footer>
   </main>
@@ -42,12 +46,23 @@
     <p id="detail-meta" class="muted"></p>
     <p id="detail-tip" class="detail-tip"></p>
     <div class="detail-actions"><button id="detail-copy" class="button primary">이미지 복사</button><button id="detail-export" class="button secondary">원본 저장</button></div>
-    <div class="detail-bottom"><button id="detail-rename" class="text-button">이름 변경</button><button id="detail-delete" class="text-button danger">보관함에서 삭제</button></div>
+    <div class="detail-bottom"><button id="detail-rename" class="text-button">이름 변경</button><button id="detail-cover" class="text-button">대표 이미지로 지정</button><button id="detail-delete" class="text-button danger">보관함에서 삭제</button></div>
   </dialog>
+
+  <dialog id="cover-dialog" aria-labelledby="cover-title"><div class="dialog-top"><h2 id="cover-title">대표 이미지 선택</h2><button id="cover-close" class="icon-button" aria-label="대표 이미지 선택 닫기">×</button></div><p id="cover-description" class="muted"></p><div id="cover-choices"></div></dialog>
 
   <dialog id="name-dialog" aria-labelledby="name-heading">
     <form id="name-form"><h2 id="name-heading">새 묶음 만들기</h2><label for="name-input">이름</label><input id="name-input" maxlength="120" required autocomplete="off"><div class="form-actions"><button type="button" id="name-cancel" class="button secondary">취소</button><button type="submit" class="button primary">저장</button></div></form>
   </dialog>
   <dialog id="report-dialog" aria-labelledby="report-title"><h2 id="report-title">등록 결과</h2><p id="report-summary"></p><ul id="report-errors"></ul><button id="report-close" class="button primary">확인</button></dialog>
+  <dialog id="shortcut-dialog" aria-labelledby="shortcut-title">
+    <h2 id="shortcut-title">빠른 팝업 단축키</h2>
+    <p class="muted">채팅 입력란을 클릭하고 단축키로 팝업을 여세요. Windows에서는 PNG·JPG를 고르면 원래 입력창에 바로 붙여넣기를 요청합니다. 첨부된 내용을 확인한 뒤 직접 전송하세요.</p>
+    <label for="shortcut-input">원하는 단축키 직접 입력</label>
+    <input id="shortcut-input" type="text" maxlength="128" autocomplete="off" spellcheck="false" placeholder="예: Ctrl+Alt+F8" aria-describedby="shortcut-help shortcut-status">
+    <p id="shortcut-help" class="muted">키 이름을 +로 이어 적어 주세요. 예: Ctrl+Alt+F8, Win+Shift+E, Alt+F9. F1~F24는 단독으로도 지정할 수 있어요. 사용 중인 조합은 저장할 때 알려 드립니다.</p>
+    <p id="shortcut-status" class="muted" role="status"></p><p id="background-hint" class="muted"></p>
+    <div class="form-actions"><button id="quit-app" class="text-button danger">앱 종료</button><button id="shortcut-close" class="button secondary">닫기</button><button id="shortcut-save" class="button primary">저장</button></div>
+  </dialog>
 </body>
 </html>

@@ -25,4 +25,4 @@ if (!cfg.zipOnly) {
   const digest = crypto.createHash('sha512').update(content).digest('base64');
   fs.writeFileSync(path.join(directory, 'latest.yml'), `version: ${JSON.stringify(current)}\nfiles:\n  - url: ${JSON.stringify(installer)}\n    sha512: ${digest}\n    size: ${content.length}\npath: ${JSON.stringify(installer)}\nsha512: ${digest}\n`);
 }
-emit(cfg.zipOnly ? 'zip' : 'exe', one(n => cfg.zipOnly ? n.endsWith('.zip') : n.endsWith('-portable.exe')), 'update-windows-portable.json');
+if (!cfg.installerOnly) emit(cfg.zipOnly ? 'zip' : 'exe', one(n => cfg.zipOnly ? n.endsWith('.zip') : n.endsWith('-portable.exe')), 'update-windows-portable.json');

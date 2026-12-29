@@ -52,7 +52,12 @@ class Library {
   }
 
   snapshot() {
-    return structuredClone({ ...this.state, stickers: this.state.stickers.map(item => ({
+    const packs = this.state.packs.map(pack => {
+      const cover = this.state.stickers.find(item => item.packId === pack.id && item.id === pack.coverStickerId)
+        || this.state.stickers.find(item => item.packId === pack.id);
+      return { ...pack, coverStickerId: cover?.id || null, coverUrl: cover ? `pocket-image://library/${cover.id}` : null };
+    });
+    return structuredClone({ ...this.state, packs, stickers: this.state.stickers.map(item => ({
       ...item, url: `pocket-image://library/${item.id}`,
     })) });
   }
@@ -103,6 +108,16 @@ class Library {
     return this.mutate(async () => { this.pack(id).name = title(name); await this.save(); });
   }
 
+  setPackCover(packId, stickerId) {
+    return this.mutate(async () => {
+      const pack = this.pack(packId);
+      const item = this.sticker(stickerId);
+      if (item.packId !== pack.id) throw new Error('이 묶음에 등록된 이미지를 선택해 주세요.');
+      pack.coverStickerId = item.id;
+      await this.save();
+    });
+  }
+
   renameSticker(id, name) {
     return this.mutate(async () => { this.sticker(id).name = title(name); await this.save(); });
   }
@@ -117,7 +132,9 @@ class Library {
 
   deleteSticker(id) {
     return this.mutate(async () => {
-      this.sticker(id);
+      const item = this.sticker(id);
+      const pack = this.pack(item.packId);
+      if (pack.coverStickerId === id) delete pack.coverStickerId;
       this.state.stickers = this.state.stickers.filter(item => item.id !== id);
       await this.save();
       // A failed cleanup leaves an orphan, never a broken metadata reference.

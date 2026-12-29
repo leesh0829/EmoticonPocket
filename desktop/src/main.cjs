@@ -3,6 +3,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { Library, mimeOf } = require('./library.cjs');
+const { QuickPopup } = require('./quick-popup.cjs');
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'pocket-image', privileges: { standard: true, secure: true } }]);
 app.setName('EmoticonPocket');
@@ -12,7 +13,29 @@ if (!app.isPackaged && process.env.CONPOCKET_TEST_DATA) app.setPath('userData', 
 const pageUrl = pathToFileURL(path.join(__dirname, 'index.html')).href;
 let window;
 let library;
+let quickPopup;
+let quitting = false;
 const persistence = require('../windows-update/persistence.cjs').persistenceBarrier(async () => { await library.queue; });
+
+function showLibrary() {
+  if (!window) createWindow();
+  quickPopup?.hide(false);
+  if (window.isMinimized()) window.restore();
+  window.show();
+  window.focus();
+}
+
+async function copySticker(id) {
+  const item = library.sticker(id);
+  if (item.mime === 'image/gif' || item.mime === 'image/webp') {
+    throw new Error('GIF·WebP는 움직임 보존을 위해 채팅창에 끌어 놓거나 원본 저장 후 첨부해 주세요.');
+  }
+  const image = nativeImage.createFromPath(library.file(id));
+  if (image.isEmpty()) throw new Error('이미지 파일을 읽을 수 없어요.');
+  await clipboard.write([new ClipboardItem({
+    'image/png': new Blob([new Uint8Array(image.toPNG())], { type: 'image/png' }),
+  })]);
+}
 
 function trusted(event) {
   return window && event.sender === window.webContents && event.senderFrame === window.webContents.mainFrame
@@ -48,6 +71,7 @@ function registerActions() {
   });
   handle('pack:create', name => library.createPack(name));
   handle('pack:rename', (id, name) => library.renamePack(id, name));
+  handle('pack:cover', (packId, stickerId) => library.setPackCover(packId, stickerId));
   handle('sticker:rename', (id, name) => library.renameSticker(id, name));
   handle('sticker:favorite', id => library.toggleFavorite(id));
   handle('sticker:delete', async id => {
@@ -59,17 +83,11 @@ function registerActions() {
     await library.deleteSticker(id);
     return true;
   });
-  handle('sticker:copy', async id => {
-    const item = library.sticker(id);
-    if (item.mime === 'image/gif' || item.mime === 'image/webp') {
-      throw new Error('GIF·WebP는 움직임 보존을 위해 채팅창에 끌어 놓거나 원본 저장 후 첨부해 주세요.');
-    }
-    const image = nativeImage.createFromPath(library.file(id));
-    if (image.isEmpty()) throw new Error('이미지 파일을 읽을 수 없어요.');
-    await clipboard.write([new ClipboardItem({
-      'image/png': new Blob([new Uint8Array(image.toPNG())], { type: 'image/png' }),
-    })]);
-  });
+  handle('sticker:copy', copySticker);
+  handle('quick:status', async () => { await quickPopup.ready; return quickPopup.status(); });
+  handle('quick:shortcut', async accelerator => { await quickPopup.ready; return quickPopup.setShortcut(accelerator); });
+  handle('quick:open', async () => { await quickPopup.ready; await quickPopup.toggle(); });
+  handle('app:quit', () => { app.quit(); });
   handle('sticker:export', async id => {
     const item = library.sticker(id);
     const choice = await dialog.showSaveDialog(window, { title: '원본 이미지 저장',
@@ -109,12 +127,18 @@ function createWindow() {
   window.webContents.on('will-navigate', event => event.preventDefault());
   window.webContents.on('will-attach-webview', event => event.preventDefault());
   window.loadFile(path.join(__dirname, 'index.html'));
+  window.on('close', event => {
+    if (quitting) return;
+    event.preventDefault();
+    if (quickPopup?.tray) window.hide();
+    else app.quit();
+  });
   window.on('closed', () => { window = null; });
 }
 
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
-  app.on('second-instance', () => { if (window) { if (window.isMinimized()) window.restore(); window.focus(); } });
+  app.on('second-instance', showLibrary);
   app.whenReady().then(async () => {
     Menu.setApplicationMenu(null);
     library = new Library(path.join(app.getPath('userData'), 'library'), async bytes => {
@@ -145,10 +169,13 @@ else {
     registerActions();
     createWindow();
     require('../windows-update/client.cjs').installUpdates({ app, dialog, Menu, BrowserWindow }, { ...require('../windows-update/config.json'), beforeInstall: signal => persistence.prepare(signal), installAborted: () => persistence.reopen() });
-    app.on('activate', () => { if (!window) createWindow(); });
+    quickPopup = new QuickPopup({ library, copy: copySticker, showLibrary });
+    await quickPopup.ready;
+    app.on('activate', showLibrary);
   }).catch(error => {
     dialog.showErrorBox('이모티콘포켓을 열지 못했어요', error.message);
     app.exit(1);
   });
 }
+app.on('before-quit', () => { quitting = true; quickPopup?.dispose(); });
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
