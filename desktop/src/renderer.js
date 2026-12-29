@@ -55,12 +55,18 @@ async function refresh() {
 function navButton(id, label, icon, count) {
   const button = element('button', `nav-button${view === id ? ' active' : ''}`);
   button.setAttribute('aria-current', view === id ? 'page' : 'false');
-  button.append(element('span', 'nav-icon', icon), element('span', 'nav-name', label), element('span', 'nav-count', String(count)));
+  const pack = data.packs.find(pack => pack.id === id);
+  const picture = pack?.coverUrl ? element('img', 'nav-thumbnail') : element('span', 'nav-icon', icon);
+  if (pack?.coverUrl) { picture.src = pack.coverUrl; picture.alt = ''; picture.draggable = false; }
+  button.append(picture, element('span', 'nav-name', label), element('span', 'nav-count', String(count)));
   button.onclick = () => { view = id; render(); };
   return button;
 }
 
 function render() {
+  if (!['all', 'favorites'].includes(view) && !data.packs.some(pack => pack.id === view)) view = 'all';
+  window.renderPackTabs($('#pack-tabs'), { packs: data.packs, selected: view, panel: $('#content'), favorites: true,
+    onSelect: id => { view = id; render(); } });
   $('#navigation').replaceChildren(
     navButton('all', '모든 이모티콘', '▦', data.stickers.length),
     navButton('favorites', '즐겨찾기', '☆', data.stickers.filter(item => item.favorite).length),
@@ -69,6 +75,7 @@ function render() {
   $('#heading').textContent = view === 'all' ? '모든 이모티콘' : view === 'favorites' ? '즐겨찾기' : packName(view);
   $('#rename-pack').hidden = ['all', 'favorites'].includes(view);
   const inView = data.stickers.filter(item => view === 'all' || (view === 'favorites' ? item.favorite : item.packId === view));
+  $('#choose-pack-cover').hidden = ['all', 'favorites'].includes(view) || !inView.length;
   $('#total').textContent = String(inView.length);
   const query = $('#search').value.trim().normalize('NFKC').toLocaleLowerCase('ko');
   const shown = inView.filter(item => matches(item, query)).sort((a, b) => $('#sort').value === 'name'
@@ -128,6 +135,9 @@ function updateDetail() {
   $('#detail-meta').textContent = `${packName(item.packId)} · ${item.width} × ${item.height} · ${(item.bytes / 1024).toFixed(1)} KB · ${item.sourceName}`;
   $('#detail-favorite').textContent = item.favorite ? '★' : '☆';
   $('#detail-favorite').setAttribute('aria-pressed', String(item.favorite));
+  const isCover = data.packs.find(pack => pack.id === item.packId)?.coverStickerId === item.id;
+  $('#detail-cover').textContent = isCover ? '현재 대표 이미지' : '대표 이미지로 지정';
+  $('#detail-cover').disabled = isCover;
   const originalOnly = ['image/gif', 'image/webp'].includes(item.mime);
   $('#detail-copy').hidden = originalOnly;
   $('#detail-tip').textContent = originalOnly
@@ -179,6 +189,32 @@ $('#name-form').onsubmit = event => {
 $('.close-detail').onclick = () => $('#detail-dialog').close();
 $('#detail-image').ondragstart = event => { event.preventDefault(); api.drag(selectedId); };
 $('#detail-favorite').onclick = () => run(async () => { await api.favorite(selectedId); await refresh(); });
+$('#detail-cover').onclick = () => run(async () => {
+  const item = data.stickers.find(item => item.id === selectedId);
+  await api.setPackCover(item.packId, item.id);
+  await refresh();
+  toast('묶음의 대표 이미지를 바꿨어요.');
+});
+$('#choose-pack-cover').onclick = () => {
+  const packId = view;
+  $('#cover-description').textContent = `${packName(packId)} 묶음의 탭에 표시할 이미지를 골라 주세요.`;
+  $('#cover-choices').replaceChildren(...data.stickers.filter(item => item.packId === packId).map(item => {
+    const button = element('button', 'cover-choice');
+    button.setAttribute('aria-label', `${item.name} 대표 이미지로 선택`);
+    button.setAttribute('aria-pressed', String(data.packs.find(pack => pack.id === packId)?.coverStickerId === item.id));
+    const image = element('img'); image.src = item.url; image.alt = ''; image.loading = 'lazy'; image.draggable = false;
+    button.append(image, element('span', '', item.name));
+    button.onclick = () => run(async () => {
+      await api.setPackCover(packId, item.id);
+      $('#cover-dialog').close();
+      await refresh();
+      toast('묶음의 대표 이미지를 바꿨어요.');
+    });
+    return button;
+  }));
+  $('#cover-dialog').showModal();
+};
+$('#cover-close').onclick = () => $('#cover-dialog').close();
 function copySelected() {
   return run(async () => { await api.copy(selectedId); toast('이미지를 복사했어요. 채팅창에서 Ctrl+V로 붙여넣으세요.'); });
 }
@@ -218,4 +254,37 @@ document.addEventListener('drop', event => {
   if (files.length) run(async () => showImport(await api.importDrop(files, targetPack())));
 });
 api.onDragError(toast);
-run(refresh);
+function renderQuickStatus(status) {
+  const label = status.shortcutLabel;
+  $('#shortcut-input').value = label;
+  $('#shortcut-input').removeAttribute('aria-invalid');
+  $('#shortcut-hint').textContent = status.registered ? label : '단축키 등록 실패 · 설정에서 변경해 주세요';
+  $('#shortcut-status').textContent = status.error || (status.registered ? `${label}로 빠른 팝업을 열 수 있어요.` : '단축키를 등록하지 못했어요.');
+  $('#background-hint').textContent = status.background
+    ? '창을 닫아도 트레이에서 실행됩니다. 완전히 끝내려면 앱 종료를 누르세요.'
+    : '트레이를 사용할 수 없어 보관함 창을 닫으면 앱이 종료됩니다.';
+}
+$('#shortcut-settings').onclick = () => run(async () => {
+  renderQuickStatus(await api.quickStatus());
+  $('#shortcut-dialog').showModal();
+});
+$('#shortcut-close').onclick = () => $('#shortcut-dialog').close();
+$('#shortcut-save').onclick = () => run(async () => {
+  $('#shortcut-input').disabled = true;
+  try {
+    const status = await api.quickShortcut($('#shortcut-input').value);
+    renderQuickStatus(status);
+    toast('단축키를 저장했어요.');
+  } catch (error) {
+    $('#shortcut-status').textContent = `${error.message} 기존 단축키는 그대로 유지됩니다.`;
+    $('#shortcut-input').setAttribute('aria-invalid', 'true');
+    throw error;
+  } finally { $('#shortcut-input').disabled = false; }
+});
+$('#shortcut-input').oninput = () => {
+  $('#shortcut-input').removeAttribute('aria-invalid');
+  $('#shortcut-status').textContent = '저장을 누르면 적용됩니다.';
+};
+$('#quit-app').onclick = () => run(() => api.quit());
+$('#open-quick').onclick = () => run(() => api.openQuick());
+run(async () => { await refresh(); renderQuickStatus(await api.quickStatus()); });

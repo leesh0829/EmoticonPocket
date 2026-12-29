@@ -97,15 +97,21 @@ test('publisher uses real package version and artifact bytes and rejects a forei
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'update-publish-'));
   try {
     await fs.writeFile(path.join(directory, 'App-setup.exe'), body);
-    await fs.writeFile(path.join(directory, 'App-portable.exe'), body);
-    await fs.writeFile(path.join(directory, 'App.zip'), body);
+    if (!configuration.installerOnly) {
+      await fs.writeFile(path.join(directory, 'App-portable.exe'), body);
+      await fs.writeFile(path.join(directory, 'App.zip'), body);
+    }
     const result = spawnSync(process.execPath, [path.join(__dirname, 'publish.cjs'), directory], { encoding: 'utf8' });
     if (!configuration.repository) { assert.notEqual(result.status, 0); return; }
     assert.equal(result.status, 0, result.stderr);
-    const emitted = JSON.parse(await fs.readFile(path.join(directory, 'update-windows-portable.json'), 'utf8'));
+    const emitted = JSON.parse(await fs.readFile(path.join(directory, configuration.installerOnly ? 'update-windows.json' : 'update-windows-portable.json'), 'utf8'));
     assert.equal(emitted.version, current); assert.equal(emitted.applicationId, configuration.applicationId);
     assert.equal(emitted.sha256, info.sha256); assert.equal(emitted.size, body.length);
-    assert.equal(emitted.format, configuration.zipOnly ? 'zip' : 'exe');
+    assert.equal(emitted.format, configuration.installerOnly ? 'nsis' : configuration.zipOnly ? 'zip' : 'exe');
+    if (configuration.installerOnly) {
+      assert.equal((await fs.readdir(directory)).some(name => name.endsWith('.zip') || name === 'update-windows-portable.json'), false);
+      assert.match(await fs.readFile(path.join(directory, 'latest.yml'), 'utf8'), /sha512:/);
+    }
     assert.match(emitted.assetUrl, new RegExp(configuration.tagPrefix + current));
     const invalid = spawnSync(process.execPath, [path.join(__dirname, 'publish.cjs'), directory, 'v999.0.0']);
     assert.notEqual(invalid.status, 0);
