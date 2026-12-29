@@ -11,7 +11,8 @@
     "build:win": "electron-builder --win nsis --x64",
     "validate": "npm test && npm run build:win",
     "test:updates": "node --test windows-update/client.test.cjs",
-    "test:all": "npm test && npm run test:updates && node --test windows-installer/owned-files.test.cjs"
+    "test:all": "npm test && npm run test:updates && node --test windows-installer/owned-files.test.cjs",
+    "pretest": "node -e \"require('electron')\""
   },
   "devDependencies": {
     "electron": "45.8.2",
