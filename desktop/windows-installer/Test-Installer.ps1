@@ -7,13 +7,17 @@ $root = Split-Path $PSScriptRoot -Parent
 $manifest = Get-Content (Join-Path $root 'dist/update-windows.json') -Raw | ConvertFrom-Json
 $setup = Join-Path $root ('dist/' + $manifest.assetUrl.Split('/')[-1])
 $profile = Join-Path $env:APPDATA 'EmoticonPocket'
-$desktop = Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) 'EmoticonPocket.lnk'
+$programFolder = Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) 'Program'
+$plainDesktop = Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) 'EmoticonPocket.lnk'
+$desktop = Join-Path $programFolder 'EmoticonPocket.lnk'
 $menu = Join-Path ([Environment]::GetFolderPath('Programs')) 'EmoticonPocket.lnk'
-if ((Test-Path $profile) -or (Test-Path $desktop) -or (Test-Path $menu)) { throw 'Fixture refuses to alter an existing profile or shortcut.' }
+if ((Test-Path $profile) -or (Test-Path $programFolder) -or (Test-Path $plainDesktop) -or (Test-Path $menu)) { throw 'Fixture refuses to alter an existing profile or shortcut.' }
 $ownedRoot = Join-Path $env:TEMP ('conpocket-installer-fixture-' + [Guid]::NewGuid().ToString('N'))
 $destination = Join-Path $ownedRoot 'installed app with spaces'
 $neighbor = Join-Path $ownedRoot 'unrelated-user-file.txt'
 $createdProfile = $false
+$createdProgram = $false
+$failures = New-Object 'System.Collections.Generic.List[string]'
 function Invoke-Owned([string]$file,[string]$arguments) {
     $info = New-Object Diagnostics.ProcessStartInfo
     $info.FileName=$file; $info.Arguments=$arguments; $info.UseShellExecute=$false
@@ -23,7 +27,12 @@ function Invoke-Owned([string]$file,[string]$arguments) {
     $process.Dispose()
 }
 try {
-    New-Item -ItemType Directory -Path $ownedRoot,$profile | Out-Null
+    New-Item -ItemType Directory -Path $ownedRoot,$profile,$programFolder,$destination,(Join-Path $destination 'resources\user-owned') | Out-Null
+    $createdProgram = $true
+    $inside = Join-Path $destination 'user-sentinel.txt'
+    $nested = Join-Path $destination 'resources\user-owned\settings.json'
+    [IO.File]::WriteAllText($inside,'Keep unowned files inside the application directory')
+    [IO.File]::WriteAllText($nested,'Keep nested unowned settings')
     $createdProfile = $true
     $sentinel = Join-Path $profile 'native-fixture-user-library.txt'
     [IO.File]::WriteAllText($sentinel,'Keep the existing user library')
@@ -34,9 +43,10 @@ try {
     if (-not (Test-Path $exe)) { throw 'Installer did not honor the requested path.' }
     node (Join-Path $PSScriptRoot 'verify-installed.cjs') $destination
     if ($LASTEXITCODE -ne 0) { throw 'Installed package inventory mismatch' }
-    if (-not (Test-Path $desktop) -or -not (Test-Path $menu)) { throw 'Installer did not create shortcuts.' }
+    if (-not (Test-Path $desktop) -or (Test-Path $plainDesktop) -or -not (Test-Path $menu)) { $failures.Add('Program-folder shortcut requirement was not honored.') }
     Invoke-Owned $setup '/S /currentuser --updated'
     if (-not (Test-Path $exe) -or (Get-FileHash $sentinel -Algorithm SHA256).Hash -ne $hash) { throw 'Reinstall changed the path or library.' }
+    if (-not (Test-Path $inside) -or -not (Test-Path $nested)) { $failures.Add('Reinstall deleted unowned files inside the installation directory.') }
     $uninstall=Get-ChildItem -LiteralPath $destination -Filter '*Uninstall*.exe' | Select-Object -First 1
     if (-not $uninstall) { throw 'Missing uninstaller' }
     Invoke-Owned $uninstall.FullName '/S /currentuser'
@@ -46,8 +56,23 @@ try {
         Start-Sleep -Milliseconds 100
     }
     if (-not (Test-Path $sentinel) -or (Get-FileHash $sentinel -Algorithm SHA256).Hash -ne $hash -or -not (Test-Path $neighbor)) { throw 'Uninstall removed user data.' }
+    if (-not (Test-Path $inside) -or -not (Test-Path $nested)) { $failures.Add('Uninstall deleted unowned files inside the installation directory.') }
+    if ($failures.Count) { throw ($failures -join ' / ') }
+    Remove-Item -LiteralPath $programFolder
+    $createdProgram = $false
+    Invoke-Owned $setup ('/S /currentuser --updated /D='+$destination)
+    if (-not (Test-Path $plainDesktop)) { throw 'Without Program folder, the installer must create the regular Desktop shortcut.' }
+    $uninstall=Get-ChildItem -LiteralPath $destination -Filter '*Uninstall*.exe' | Select-Object -First 1
+    Invoke-Owned $uninstall.FullName '/S /currentuser'
+    $deadline=[DateTime]::UtcNow.AddSeconds(30)
+    while ((Test-Path $exe) -or (Test-Path $plainDesktop) -or (Test-Path $menu)) {
+        if ([DateTime]::UtcNow -gt $deadline) { throw 'Fallback shortcut was not removed.' }
+        Start-Sleep -Milliseconds 100
+    }
+    if (-not (Test-Path $inside) -or -not (Test-Path $nested) -or -not (Test-Path $sentinel)) { throw 'Fallback uninstall removed user data.' }
     Write-Output 'PASS: real ConPocket NSIS install/reinstall/uninstall preserves the existing library and adjacent data.'
 } finally {
+    if ($createdProgram -and (Test-Path $programFolder)) { Remove-Item -LiteralPath $programFolder -Recurse -Force }
     if ($createdProfile -and (Test-Path $profile)) { Remove-Item -LiteralPath $profile -Recurse -Force }
     if (Test-Path $ownedRoot) { Remove-Item -LiteralPath $ownedRoot -Recurse -Force }
 }
