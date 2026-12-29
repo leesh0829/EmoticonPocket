@@ -16,6 +16,9 @@ test('owned inventory covers real nested package files with safe NSIS escaping a
   const script = render(owned);
   assert(script.includes('price$$.node'));
   assert(script.includes('Rename "$INSTDIR\\EmoticonPocket.exe"'));
+  const backupNames = [...script.matchAll(/\"\$\{BACKUP\}\\([^\"]+)\"/g)].map(match => match[1]);
+  assert(backupNames.length > 0);
+  assert(backupNames.every(name => /^\d{8}\.bin$/.test(name)), 'Backup names must stay short even for deeply nested package files.');
   assert(script.includes('toy_move_failed:'));
   assert(script.includes('!insertmacro ToyRestoreOwnedFiles'));
   assert.equal(/RMDir\s+\/r/i.test(script), false);

@@ -22,19 +22,20 @@ const escape = value => value.replaceAll('/', '\\').split('$').join('$$').split(
 function render({files, directories}) {
   const backup = '${BACKUP}';
   const names = files.map(escape), dirs = directories.map(escape);
+  // Keep each backup path independent of deeply nested native dependency names.
+  const backupNames = names.map((_, index) => String(index).padStart(8, '0')+'.bin');
   return [
     '; Generated from this exact staged application. Never enumerate user files at uninstall time.',
     '!macro ToyDiscardOwnedBackup BACKUP',
-    ...names.map(name => `  Delete "${backup}\\${name}"`),
-    ...dirs.map(name => `  RMDir "${backup}\\${name}"`),
+    ...backupNames.map(name => `  Delete "${backup}\\${name}"`),
     `  RMDir "${backup}"`,
     '!macroend',
     '!macro ToyRestoreOwnedFiles BACKUP',
     '  StrCpy $R8 0',
     ...names.flatMap((name,index) => [
-      `  IfFileExists "${backup}\\${name}" 0 toy_restore_next_${index}`,
+      `  IfFileExists "${backup}\\${backupNames[index]}" 0 toy_restore_next_${index}`,
       '  ClearErrors',
-      `  Rename "${backup}\\${name}" "$INSTDIR\\${name}"`,
+      `  Rename "${backup}\\${backupNames[index]}" "$INSTDIR\\${name}"`,
       '  ${If} ${Errors}', '    StrCpy $R8 1', '  ${EndIf}',
       `  toy_restore_next_${index}:`
     ]),
@@ -45,12 +46,11 @@ function render({files, directories}) {
     `  !insertmacro ToyDiscardOwnedBackup "${backup}"`,
     '!macroend',
     '!macro ToyStageOwnedFiles BACKUP',
-    ...dirs.map(name => `  CreateDirectory "${backup}\\${name}"`),
     ...names.flatMap((name,index) => [
       `  IfFileExists "$INSTDIR\\${name}" 0 toy_stage_next_${index}`,
       `  StrCpy $R6 "$INSTDIR\\${name}"`,
       '  ClearErrors',
-      `  Rename "$INSTDIR\\${name}" "${backup}\\${name}"`,
+      `  Rename "$INSTDIR\\${name}" "${backup}\\${backupNames[index]}"`,
       '  IfErrors toy_move_failed',
       `  toy_stage_next_${index}:`
     ]),
