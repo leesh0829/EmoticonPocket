@@ -11,7 +11,7 @@
     "build:win": "electron-builder --win nsis --x64",
     "validate": "npm test && npm run build:win",
     "test:updates": "node --test windows-update/client.test.cjs",
-    "test:all": "npm test && npm run test:updates"
+    "test:all": "npm test && npm run test:updates && node --test windows-installer/owned-files.test.cjs"
   },
   "devDependencies": {
     "electron": "45.8.2",
@@ -59,8 +59,10 @@
       "artifactName": "EmoticonPocket-PC-${version}-setup.exe",
       "installerIcon": "src/icon.ico",
       "uninstallerIcon": "src/icon.ico",
-      "runAfterFinish": false
-    }
+      "runAfterFinish": false,
+      "include": "windows-installer/custom.nsh"
+    },
+    "afterPack": "windows-installer/after-pack.cjs"
   },
   "dependencies": {
     "koffi": "2.15.2",

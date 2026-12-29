@@ -18,7 +18,7 @@ $neighbor = Join-Path $ownedRoot 'unrelated-user-file.txt'
 $createdProfile = $false
 $createdProgram = $false
 $failures = New-Object 'System.Collections.Generic.List[string]'
-function Invoke-Owned([string]$file,[string]$arguments) {
+function Invoke-Owned([string]$file,[string]$arguments,[switch]$AllowFailure) {
     $info = New-Object Diagnostics.ProcessStartInfo
     $info.FileName=$file; $info.Arguments=$arguments; $info.UseShellExecute=$false
     $process = [Diagnostics.Process]::Start($info)
@@ -27,8 +27,10 @@ function Invoke-Owned([string]$file,[string]$arguments) {
         Write-Host ('Fixture process: '+$file+' '+$arguments)
         throw 'Owned installer fixture exceeded its deadline.'
     }
-    if ($process.ExitCode -ne 0) { throw ('Installer exit code: '+$process.ExitCode) }
+    $exitCode = $process.ExitCode
     $process.Dispose()
+    if ($AllowFailure) { return $exitCode }
+    if ($exitCode -ne 0) { throw ('Installer exit code: '+$exitCode) }
 }
 try {
     New-Item -ItemType Directory -Path $ownedRoot,$profile,$programFolder,$destination,(Join-Path $destination 'resources\user-owned') | Out-Null
@@ -61,6 +63,18 @@ try {
     if ($failures.Count) { throw ($failures -join ' / ') }
     # Now exercise the update path after the initial ownership regressions passed.
     Invoke-Owned $setup ('/S /currentuser --updated /D='+$destination)
+    # A locked package resource must abort and restore every already-staged file.
+    $uninstaller = Get-ChildItem -LiteralPath $destination -Filter '*Uninstall*.exe' | Select-Object -First 1
+    $ownedUninstaller = Join-Path $ownedRoot 'fixture-owned-uninstaller.exe'
+    Copy-Item -LiteralPath $uninstaller.FullName -Destination $ownedUninstaller
+    $locked = [IO.File]::Open((Join-Path $destination 'resources\app.asar'), [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::None)
+    try {
+        $exitCode = Invoke-Owned $ownedUninstaller ('/S /currentuser --updated _?='+$destination) -AllowFailure
+        if ($exitCode -eq 0) { throw 'A locked resource must reject uninstall before registry/shortcut changes.' }
+    } finally { $locked.Dispose() }
+    node (Join-Path $PSScriptRoot 'verify-installed.cjs') $destination
+    if ($LASTEXITCODE -ne 0 -or -not (Test-Path $desktop) -or -not (Test-Path $inside)) { throw 'Locked-resource rollback did not preserve the application and user data.' }
+    Write-Output 'PASS: locked-resource uninstall restored the complete original application and shortcuts.'
     Invoke-Owned $setup '/S /currentuser --updated'
     if (-not (Test-Path $exe) -or -not (Test-Path $inside) -or -not (Test-Path $nested) -or (Get-FileHash $sentinel -Algorithm SHA256).Hash -ne $hash) { throw 'Reinstall changed path, user files or library.' }
     $uninstall=Get-ChildItem -LiteralPath $destination -Filter '*Uninstall*.exe' | Select-Object -First 1

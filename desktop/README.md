@@ -52,7 +52,7 @@ npm ci
 npm start
 ```
 
-Windows x64 ZIP 빌드:
+Windows x64 설치 마법사 빌드 (Windows PowerShell):
 
 ```bash
 npm run build:win
@@ -64,13 +64,13 @@ npm run build:win
 npm run build:win -- --config.directories.output=dist/custom-shortcuts
 ```
 
-이때 ZIP과 `win-unpacked` 실행 폴더는 `desktop/dist/custom-shortcuts` 안에 생성됩니다. 새 실행 파일을 열기 전에는 기존 앱을 트레이에서 종료하세요.
+이때 설치용 `setup.exe`와 `win-unpacked` 실행 폴더는 `desktop/dist/custom-shortcuts` 안에 생성됩니다. 새 실행 파일을 열기 전에는 기존 앱을 트레이에서 종료하세요.
 
-Windows 실행 파일은 WSL에서 실행하지 않습니다. ZIP 패키징은 Linux에서 수행할 수 있으며, Windows 설치 프로그램을 실행하는 빌드 단계는 없습니다.
+NSIS 설치 파일 빌드와 설치·제거 검증은 Windows에서 수행합니다. WSL에서는 Windows 실행 파일이나 NSIS의 Windows 도구를 실행하지 않습니다.
 
 새 포켓 아이콘은 앱 화면·창의 `src/icon.png`와 실행 파일 리소스의 `src/icon.ico`에 반영했습니다. `win.signExecutable: false`로 코드 서명을 생략하면서 실행 파일의 아이콘·버전 정보는 적용합니다.
 
-자동 검증은 저장 데이터·가져오기 테스트, 실제 Electron UI 테스트, Windows ZIP 빌드를 한 번에 수행합니다.
+Windows의 `npm run validate`는 저장 데이터·가져오기 테스트, 실제 Electron UI 테스트, 설치 마법사 빌드를 수행합니다.
 
 ```bash
 npm run validate
@@ -79,7 +79,7 @@ npm run validate
 GUI 디스플레이가 없는 Linux·WSL에서는 Xvfb를 사용합니다.
 
 ```bash
-xvfb-run -a npm run validate
+xvfb-run -a npm run test:all
 ```
 
 UI 테스트는 임시 프로필을 사용하며 PNG/GIF/WebP/JPG 등록·렌더링, 검색, 즐겨찾기, 클립보드, 원본 내보내기, 네이티브 드래그 호출, 중복 등록, 최소 창 크기, 재실행 시 저장 데이터 유지, 삭제 확인을 검증합니다. 실행 결과 이미지는 `dist/desktop-preview.png`에 저장합니다. 네이티브 파일 선택·저장·삭제 확인 창과 OS 드래그 진입점은 테스트에서 대체합니다. 실제 Windows 메신저별 파일 수신과 전송 동작은 Windows에서 별도로 확인해야 합니다.
